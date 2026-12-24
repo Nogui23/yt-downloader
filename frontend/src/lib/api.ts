@@ -1,0 +1,106 @@
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
+let onUnauthorized = () => {}
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
+export async function api<T = void>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  const form = body instanceof FormData
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      signal,
+      headers: { 'X-Requested-With': 'dyt', ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
+      body: form ? body : body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new ApiError('No hay conexión con el servidor.', 0)
+  }
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    if (response.status === 401) onUnauthorized()
+    throw new ApiError(data?.detail ?? 'El servidor ha devuelto un error inesperado.', response.status)
+  }
+  return data as T
+}
+
+export type Container = 'mp4' | 'mkv' | 'webm'
+export type AudioFormat = 'mp3' | 'm4a' | 'opus' | 'flac' | 'wav'
+
+export interface Quality {
+  quality: number
+  width: number | null
+  height: number | null
+  fps: number | null
+  codec: string
+  size: number | null
+}
+
+export interface Video {
+  id: string
+  url: string
+  title: string
+  channel: string | null
+  duration: number | null
+  thumbnail: string
+  chapters: number
+  subtitles: { code: string; name: string; auto: boolean }[]
+  video: Record<Container, Quality[]>
+  audio: Record<string, number | null>
+}
+
+export interface Options {
+  kind: 'video' | 'audio' | 'thumbnail'
+  container: Container
+  quality: number | 'max'
+  audio_format: AudioFormat
+  bitrate: 128 | 192 | 320
+  subtitles: { langs: string[]; mode: 'embed' | 'srt' } | null
+}
+
+export interface Job {
+  id: string
+  kind: string
+  status: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
+  stage: 'preparing' | 'downloading' | 'converting' | 'processing' | 'saving' | 'canceling' | null
+  url: string
+  options: Options
+  title: string
+  channel: string | null
+  thumbnail: string | null
+  duration: number | null
+  progress: number | null
+  speed: number | null
+  eta: number | null
+  downloaded: number | null
+  total: number | null
+  error: string | null
+  warning: string | null
+  media_id: string | null
+  file: { name: string; size: number; sidecars: string[] } | null
+  created_at: number
+}
+
+export interface Settings {
+  max_concurrent: number
+  min_free_gb: number
+}
+
+export interface System {
+  disk_total: number
+  disk_free: number
+  media_used: number
+  media_dir: string
+  ytdlp_version: string
+}

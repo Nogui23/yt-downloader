@@ -1,0 +1,10 @@
+.venv/
+.tools/
+.data/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+cookies.txt
+dist/

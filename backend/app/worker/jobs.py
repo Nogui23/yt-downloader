@@ -1,0 +1,164 @@
+"""Cola persistente. Estados: queued → running → done | failed | canceled."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+import uuid
+from pathlib import PurePosixPath
+from typing import Any
+
+from ..core import db
+from ..core.errors import AppError
+
+ACTIVE = ("queued", "running")
+FINISHED = ("done", "failed", "canceled")
+MAX_ATTEMPTS = 3  # Un trabajo que tumba el servidor no debe reintentarse para siempre.
+_RESET = (
+    "stage = NULL, progress = NULL, speed = NULL, eta = NULL, downloaded = NULL, total = NULL, "
+    "error = NULL, warning = NULL, cancel_requested = 0, finished_at = NULL"
+)
+
+
+def public(row: sqlite3.Row) -> dict[str, Any]:
+    job = dict(row)
+    job["options"] = json.loads(job["options"])
+    # Datos del archivo final, si sigue en la biblioteca.
+    path, sidecars = job.pop("media_path"), job.pop("media_sidecars")
+    job["file"] = None
+    if path:
+        names = [PurePosixPath(p).name for p in json.loads(sidecars)]
+        job["file"] = {"name": PurePosixPath(path).name, "size": job["media_size"], "sidecars": names}
+    del job["cancel_requested"], job["attempts"], job["media_size"]
+    return job
+
+
+def create(kind: str, url: str, options: dict[str, Any], info: dict[str, Any]) -> str:
+    job_id, now = uuid.uuid4().hex, time.time()
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO jobs(id, kind, status, url, options, title, channel, thumbnail, duration, created_at, updated_at)"
+            " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
+            (job_id, kind, url, json.dumps(options), info["title"], info.get("channel"), info.get("thumbnail"),
+             info.get("duration"), now, now),
+        )  # fmt: skip
+    return job_id
+
+
+def get(job_id: str) -> sqlite3.Row:
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if row is None:
+        raise AppError("Ese trabajo ya no existe.", 404)
+    return row
+
+
+def list_all() -> list[dict[str, Any]]:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT jobs.*, media.path AS media_path, media.sidecars AS media_sidecars, media.size AS media_size "
+            "FROM jobs LEFT JOIN media ON media.id = jobs.media_id "
+            "ORDER BY jobs.created_at DESC, jobs.rowid DESC LIMIT 1000"
+        ).fetchall()
+    return [public(r) for r in rows]
+
+
+def update_running(job_id: str, **fields: Any) -> bool:
+    """Solo cambia trabajos en marcha: un cancelado no puede volver a la vida."""
+    fields["updated_at"] = time.time()
+    columns = ", ".join(f"{name} = ?" for name in fields)
+    with db.connect() as conn:
+        done = conn.execute(
+            f"UPDATE jobs SET {columns} WHERE id = ? AND status = 'running'", (*fields.values(), job_id)
+        )
+        return done.rowcount > 0
+
+
+def finish(job_id: str, status: str, error: str | None = None, **fields: Any) -> bool:
+    return update_running(
+        job_id, status=status, error=error, stage=None, speed=None, eta=None, finished_at=time.time(), **fields
+    )
+
+
+def claim() -> sqlite3.Row | None:
+    with db.transaction() as conn:
+        return conn.execute(
+            "UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = ? WHERE id = "
+            "(SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, rowid LIMIT 1) RETURNING *",
+            (time.time(),),
+        ).fetchone()
+
+
+def request_cancel(job_id: str) -> None:
+    job = get(job_id)
+    now = time.time()
+    with db.transaction() as conn:
+        queued = conn.execute(
+            "UPDATE jobs SET status = 'canceled', finished_at = ?, updated_at = ? WHERE id = ? AND status = 'queued'",
+            (now, now, job_id),
+        )
+        if queued.rowcount:
+            return
+        running = conn.execute(
+            "UPDATE jobs SET cancel_requested = 1, stage = 'canceling', updated_at = ? "
+            "WHERE id = ? AND status = 'running' AND stage IS NOT 'saving'",
+            (now, job_id),
+        )
+    if not running.rowcount:
+        saving = job["status"] == "running"
+        raise AppError("La descarga ya está terminando." if saving else "Ese trabajo ya ha terminado.", 409)
+
+
+def cancel_requests() -> set[str]:
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id FROM jobs WHERE status = 'running' AND cancel_requested = 1").fetchall()
+    return {r["id"] for r in rows}
+
+
+def retry(job_id: str) -> None:
+    get(job_id)
+    now = time.time()
+    with db.connect() as conn:
+        done = conn.execute(
+            f"UPDATE jobs SET status = 'queued', attempts = 0, {_RESET}, created_at = ?, updated_at = ? "
+            "WHERE id = ? AND status IN ('failed', 'canceled')",
+            (now, now, job_id),
+        )
+    if not done.rowcount:
+        raise AppError("Solo se pueden reintentar trabajos fallidos o cancelados.", 409)
+
+
+def requeue_interrupted(job_id: str | None = None) -> None:
+    """Devuelve a la cola lo que quedó a medias por un reinicio."""
+    now = time.time()
+    where, args = ("AND id = ?", (job_id,)) if job_id else ("", ())
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'canceled', stage = NULL, finished_at = ?, updated_at = ? "
+            f"WHERE status = 'running' AND cancel_requested = 1 {where}",
+            (now, now, *args),
+        )
+        conn.execute(
+            "UPDATE jobs SET status = 'failed', stage = NULL, finished_at = ?, updated_at = ?, "
+            "error = 'El trabajo se ha interrumpido varias veces. Reinténtalo cuando quieras.' "
+            f"WHERE status = 'running' AND attempts >= ? {where}",
+            (now, now, MAX_ATTEMPTS, *args),
+        )
+        conn.execute(
+            f"UPDATE jobs SET status = 'queued', {_RESET}, updated_at = ? WHERE status = 'running' {where}",
+            (now, *args),
+        )
+
+
+def remove(job_id: str) -> None:
+    get(job_id)
+    with db.connect() as conn:
+        done = conn.execute("DELETE FROM jobs WHERE id = ? AND status IN ('done', 'failed', 'canceled')", (job_id,))
+    if not done.rowcount:
+        raise AppError("Cancela el trabajo antes de quitarlo de la lista.", 409)
+
+
+def clear_finished() -> None:
+    with db.connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE status IN ('done', 'failed', 'canceled')")
