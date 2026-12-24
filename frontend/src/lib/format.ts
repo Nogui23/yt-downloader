@@ -33,7 +33,7 @@ export function describe(options: Options): string {
   if (options.kind === 'thumbnail') return 'Miniatura'
   if (options.kind === 'audio')
     return options.audio_format === 'mp3' ? `MP3 ${options.bitrate} kbps` : options.audio_format === 'opus' ? 'Opus' : options.audio_format.toUpperCase()
-  return `${options.container.toUpperCase()} ${options.quality === 'max' ? 'máxima' : `${options.quality}p`}`
+  return `${options.container.toUpperCase()}, ${options.quality === 'max' ? 'calidad máxima' : `${options.quality}p`}`
 }
 
 const names = new Intl.DisplayNames('es', { type: 'language', fallback: 'none' })

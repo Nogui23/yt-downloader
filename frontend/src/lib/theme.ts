@@ -10,7 +10,7 @@ function apply() {
   const theme = getTheme()
   const dark = theme === 'dark' || (theme === 'auto' && system.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0b0d12' : '#eef2f8')
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#060608' : '#f2f2f4')
 }
 
 export function setTheme(theme: Theme) {

@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, Choices, Confirm, Note, ProgressBar, Spinner, useAction } from '../components/ui'
+import { Button, Confirm, Note, Segmented, Spinner, useAction } from '../components/ui'
 import { api, type Settings as Values, type System } from '../lib/api'
 import { bytes } from '../lib/format'
 import { getTheme, setTheme } from '../lib/theme'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="card space-y-4 p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children}
+    <section>
+      <h2 className="title mb-3 text-2xl">{title}</h2>
+      <div className="panel divide-y divide-line rounded-[28px] px-5">{children}</div>
     </section>
+  )
+}
+
+function Row({ label, hint, children }: { label: string; hint?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="font-medium">{label}</p>
+        {hint && <div className="mt-0.5 text-[15px] leading-snug text-muted wrap-anywhere">{hint}</div>}
+      </div>
+      {children}
+    </div>
   )
 }
 
@@ -40,69 +52,66 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
     if (!(await run(() => api('/settings', 'PUT', merged), 'Ajustes guardados'))) setValues(previous)
   }
 
+  const used = system ? 1 - system.disk_free / system.disk_total : 0
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <h1 className="pt-4 text-3xl font-bold tracking-tight">Ajustes</h1>
-      <Section title="Aspecto">
-        <Choices
-          segmented
-          legend="Tema"
-          value={theme}
-          onChange={(value) => {
-            setTheme(value)
-            chooseTheme(value)
-          }}
-          options={[
-            { value: 'auto', label: 'Automático' },
-            { value: 'light', label: 'Claro' },
-            { value: 'dark', label: 'Oscuro' },
-          ]}
-        />
-      </Section>
-
+    <div className="mx-auto max-w-3xl space-y-10 pt-8 md:pt-12">
+      <h1 className="display text-5xl">Ajustes</h1>
       {error && <Note tone="error">{error}</Note>}
-      {!values && !error && <Spinner className="mx-auto size-6" />}
+      {!values && !error && <Spinner className="size-6" />}
       {values && system && (
         <>
-          <Section title="Descargas">
-            <Choices
-              legend="Descargas simultáneas"
-              value={values.max_concurrent}
-              onChange={(max_concurrent) => save({ max_concurrent })}
-              options={[1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))}
-            />
-            {values.max_concurrent > 3 && <Note tone="warn">Con muchas a la vez es más fácil que YouTube limite las peticiones.</Note>}
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                void save({ min_free_gb: Number(new FormData(event.currentTarget).get('free')) })
-              }}
-            >
-              <label className="block">
-                <span className="mb-2 block text-sm font-medium text-muted">Espacio que debe quedar libre siempre, en GB</span>
-                <span className="flex gap-2">
-                  <input name="free" type="number" min="0.5" max="1000" step="0.5" required defaultValue={values.min_free_gb} className="field w-28" />
-                  <Button type="submit">Guardar</Button>
-                </span>
-              </label>
-            </form>
+          <Section title="Espacio en disco">
+            <div className="py-5">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-6">
+                <span className="title text-3xl">{bytes(system.disk_free)} libres</span>
+                <span className="text-muted">de {bytes(system.disk_total)}</span>
+              </p>
+              <div role="meter" aria-label="Disco ocupado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} className="mt-4 h-3 overflow-hidden rounded-full bg-track">
+                <div className="h-full rounded-full bg-accent" style={{ width: `${used * 100}%` }} />
+              </div>
+            </div>
+            <Row label="Tus descargas" hint={system.media_dir}>
+              <span className="text-muted tabular-nums">{bytes(system.media_used)}</span>
+            </Row>
+            <Row label="Espacio que se reserva" hint="No se descarga nada si quedaría menos que esto.">
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void save({ min_free_gb: Number(new FormData(event.currentTarget).get('free')) })
+                }}
+              >
+                <input name="free" type="number" min="0.5" max="1000" step="0.5" required defaultValue={values.min_free_gb} aria-label="Gigabytes que se reservan" className="field w-20" />
+                <span className="text-muted">GB</span>
+                <Button type="submit">Guardar</Button>
+              </form>
+            </Row>
           </Section>
 
-          <Section title="Almacenamiento">
-            <ProgressBar value={1 - system.disk_free / system.disk_total} label="Disco ocupado" />
-            <p className="text-muted">
-              {bytes(system.disk_free)} libres de {bytes(system.disk_total)}. Tus descargas ocupan {bytes(system.media_used)}.
-            </p>
-            <p className="text-sm wrap-anywhere text-muted">Carpeta: {system.media_dir}</p>
+          <Section title="General">
+            <Row label="Aspecto">
+              <Segmented
+                legend="Aspecto"
+                value={theme}
+                onChange={(value) => {
+                  setTheme(value)
+                  chooseTheme(value)
+                }}
+                options={[
+                  { value: 'auto', label: 'Automático' },
+                  { value: 'light', label: 'Claro' },
+                  { value: 'dark', label: 'Oscuro' },
+                ]}
+              />
+            </Row>
+            <Row label="Descargas a la vez" hint={values.max_concurrent > 3 ? 'Con tantas es más fácil que YouTube limite las peticiones.' : undefined}>
+              <Segmented legend="Descargas a la vez" value={values.max_concurrent} onChange={(max_concurrent) => save({ max_concurrent })} options={[1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))} />
+            </Row>
           </Section>
 
           <Cookies present={hasCookies} onChange={setHasCookies} />
-          <PasswordForm />
-
-          <Section title="Sistema">
-            <p className="text-muted">yt-dlp {system.ytdlp_version}</p>
-            <Button onClick={() => run(() => api('/logout', 'POST')).then((ok) => ok && onLogout())}>Cerrar sesión</Button>
-          </Section>
+          <PasswordForm onLogout={() => run(() => api('/logout', 'POST')).then((ok) => ok && onLogout())} />
+          <p className="text-sm text-muted">yt-dlp {system.ytdlp_version}</p>
         </>
       )}
     </div>
@@ -124,19 +133,22 @@ function Cookies({ present, onChange }: { present: boolean; onChange: (present: 
 
   return (
     <Section title="Cookies de YouTube">
-      <p className="text-muted">
-        Opcional. Sirven para vídeos a los que tu cuenta tiene acceso, como los privados o los de miembros. Se guardan solo en tu servidor y no se vuelven a mostrar.
-      </p>
-      <Note tone="warn">Usar cookies puede hacer que YouTube restrinja o suspenda la cuenta. Mejor con una cuenta secundaria.</Note>
-      <p className="font-medium">{present ? 'Hay cookies guardadas.' : 'No hay cookies guardadas.'}</p>
-      <div className="flex flex-wrap gap-2">
-        <input ref={input} type="file" accept=".txt,text/plain" hidden onChange={(event) => upload(event.target.files?.[0])} />
-        <Button onClick={() => input.current?.click()}>{present ? 'Sustituir cookies.txt' : 'Subir cookies.txt'}</Button>
-        {present && (
-          <Button variant="danger" onClick={() => setDeleting(true)}>
-            Borrar cookies
-          </Button>
-        )}
+      <Row
+        label={present ? 'Hay cookies guardadas' : 'No hay cookies guardadas'}
+        hint="Permiten descargar vídeos a los que tu cuenta tiene acceso, como los privados o los de miembros. Se guardan en tu servidor y no se vuelven a mostrar."
+      >
+        <div className="flex flex-wrap gap-2">
+          <input ref={input} type="file" accept=".txt,text/plain" hidden onChange={(event) => upload(event.target.files?.[0])} />
+          <Button onClick={() => input.current?.click()}>{present ? 'Sustituir' : 'Subir cookies.txt'}</Button>
+          {present && (
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              Borrar
+            </Button>
+          )}
+        </div>
+      </Row>
+      <div className="py-4">
+        <Note tone="warn">Usar cookies puede hacer que YouTube restrinja o suspenda la cuenta. Es más prudente usar una secundaria.</Note>
       </div>
       {deleting && (
         <Confirm
@@ -155,7 +167,7 @@ function Cookies({ present, onChange }: { present: boolean; onChange: (present: 
   )
 }
 
-function PasswordForm() {
+function PasswordForm({ onLogout }: { onLogout: () => void }) {
   const run = useAction()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -165,21 +177,24 @@ function PasswordForm() {
     if (await run(() => api('/password', 'POST', body), 'Contraseña cambiada')) form.reset()
   }
   return (
-    <Section title="Contraseña">
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+    <Section title="Acceso">
+      <form onSubmit={submit} className="grid gap-4 py-5 sm:grid-cols-2">
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-muted">Contraseña actual</span>
+          <span className="font-medium">Contraseña actual</span>
           <input name="current" type="password" required autoComplete="current-password" className="field w-full" />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-muted">Contraseña nueva</span>
+          <span className="font-medium">Contraseña nueva</span>
           <input name="new" type="password" required minLength={8} autoComplete="new-password" className="field w-full" />
         </label>
-        <p className="text-sm text-muted sm:col-span-2">Al cambiarla se cierra la sesión en los demás dispositivos.</p>
         <Button type="submit" className="sm:justify-self-start">
           Cambiar contraseña
         </Button>
+        <p className="self-center text-[15px] text-muted">Se cerrará la sesión en los demás dispositivos.</p>
       </form>
+      <Row label="Este dispositivo">
+        <Button onClick={onLogout}>Cerrar sesión</Button>
+      </Row>
     </Section>
   )
 }

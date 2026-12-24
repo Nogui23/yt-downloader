@@ -4,9 +4,28 @@
     {
       "name": "descargador",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "app.dev"],
-      "env": { "PYTHONPATH": "backend" },
+      "runtimeArgs": [
+        "-m",
+        "app.dev"
+      ],
+      "env": {
+        "PYTHONPATH": "backend"
+      },
       "port": 8080
+    },
+    {
+      "name": "pruebas",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "app.dev"
+      ],
+      "env": {
+        "PYTHONPATH": "backend",
+        "DYT_DATA_DIR": "../.data-pruebas",
+        "DYT_PORT": "8099"
+      },
+      "port": 8099
     }
   ]
 }
