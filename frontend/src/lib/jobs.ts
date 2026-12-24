@@ -5,9 +5,13 @@ import type { Job } from './api'
 interface State {
   jobs: Job[] | null
   connected: boolean
+  /** Lo que adelanta el reloj del servidor al de este dispositivo, en milisegundos. */
+  offset: number
+  /** Segundos que duran las descargas en el servidor. */
+  keep: number
 }
 
-let state: State = { jobs: null, connected: true }
+let state: State = { jobs: null, connected: true, offset: 0, keep: 900 }
 let source: EventSource | null = null
 let retry: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
@@ -17,10 +21,13 @@ function set(next: Partial<State>) {
   listeners.forEach((l) => l())
 }
 
-export function connectJobs(onSessionLost: () => void) {
+export function connectJobs() {
   const open = () => {
     source = new EventSource('/api/events')
-    source.addEventListener('snapshot', (event) => set({ jobs: JSON.parse(event.data), connected: true }))
+    source.addEventListener('snapshot', (event) => {
+      const { now, keep, jobs } = JSON.parse(event.data) as { now: number; keep: number; jobs: Job[] }
+      set({ jobs, connected: true, keep, offset: now * 1000 - Date.now() })
+    })
     source.addEventListener('update', (event) => {
       const { changed, removed } = JSON.parse(event.data) as { changed: Job[]; removed: string[] }
       const byId = new Map((state.jobs ?? []).map((job) => [job.id, job]))
@@ -28,15 +35,10 @@ export function connectJobs(onSessionLost: () => void) {
       changed.forEach((job) => byId.set(job.id, job))
       set({ jobs: [...byId.values()].sort((a, b) => b.created_at - a.created_at) })
     })
-    source.onerror = async () => {
+    source.onerror = () => {
       set({ connected: false })
-      // El navegador reconecta solo salvo si recibe un error HTTP; entonces hay que averiguar la causa.
-      if (source?.readyState !== EventSource.CLOSED) return
-      const session = await fetch('/api/session')
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null)
-      if (session && !session.authenticated) onSessionLost()
-      else if (source) retry = setTimeout(open, 3000)
+      // El navegador reconecta solo, salvo si ha recibido un error HTTP.
+      if (source?.readyState === EventSource.CLOSED) retry = setTimeout(open, 3000)
     }
   }
   open()
@@ -44,7 +46,7 @@ export function connectJobs(onSessionLost: () => void) {
     clearTimeout(retry)
     source?.close()
     source = null
-    state = { jobs: null, connected: true }
+    state = { jobs: null, connected: true, offset: 0, keep: 900 }
   }
 }
 

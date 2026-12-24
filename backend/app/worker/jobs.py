@@ -10,11 +10,14 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from ..core import db
+from ..core.config import get_config
 from ..core.errors import AppError
 
 ACTIVE = ("queued", "running")
 FINISHED = ("done", "failed", "canceled")
 MAX_ATTEMPTS = 3  # Un trabajo que tumba el servidor no debe reintentarse para siempre.
+# También lo que se descargó bien y ya ha caducado.
+REPEATABLE = "(status IN ('failed', 'canceled') OR (status = 'done' AND media_id IS NULL))"
 RESET = (
     "stage = NULL, progress = NULL, speed = NULL, eta = NULL, downloaded = NULL, total = NULL, "
     "error = NULL, warning = NULL, cancel_requested = 0, finished_at = NULL"
@@ -25,11 +28,12 @@ def public(row: sqlite3.Row) -> dict[str, Any]:
     job = dict(row)
     job["options"] = json.loads(job["options"])
     # Datos del archivo final, si sigue en la biblioteca.
-    path, sidecars = job.pop("media_path"), job.pop("media_sidecars")
+    path, sidecars, temporary = job.pop("media_path"), job.pop("media_sidecars"), job.pop("media_temporary")
     job["file"] = None
     if path:
         names = [PurePosixPath(p).name for p in json.loads(sidecars)]
         job["file"] = {"name": PurePosixPath(path).name, "size": job["media_size"], "sidecars": names}
+        job["file"]["lasts"] = get_config().keep_seconds if temporary else None
     group_id, title, channel = job.pop("group_id"), job.pop("group_title"), job.pop("group_channel")
     job["group"] = {"id": group_id, "title": title, "channel": channel} if group_id else None
     del job["cancel_requested"], job["attempts"], job["media_size"]
@@ -82,6 +86,7 @@ def changed_since(seen: dict[str, float]) -> tuple[list[dict[str, Any]], dict[st
         changed = [job_id for job_id, version in current.items() if seen.get(job_id) != version]
         rows = conn.execute(
             "SELECT jobs.*, media.path AS media_path, media.sidecars AS media_sidecars, media.size AS media_size,"
+            " media.temporary AS media_temporary,"
             " groups.title AS group_title, groups.channel AS group_channel "
             "FROM jobs LEFT JOIN media ON media.id = jobs.media_id LEFT JOIN groups ON groups.id = jobs.group_id "
             "WHERE jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs.created_at DESC, jobs.rowid DESC",
@@ -149,11 +154,11 @@ def retry(job_id: str) -> None:
     with db.connect() as conn:
         done = conn.execute(
             f"UPDATE jobs SET status = 'queued', attempts = 0, {RESET}, created_at = ?, updated_at = ? "
-            "WHERE id = ? AND status IN ('failed', 'canceled')",
+            f"WHERE id = ? AND {REPEATABLE}",
             (now, now, job_id),
         )
     if not done.rowcount:
-        raise AppError("Solo se pueden reintentar trabajos fallidos o cancelados.", 409)
+        raise AppError("Ese archivo ya está descargado o en marcha.", 409)
 
 
 def requeue_interrupted(job_id: str | None = None) -> None:

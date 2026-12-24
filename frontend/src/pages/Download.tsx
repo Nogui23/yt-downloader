@@ -47,7 +47,7 @@ export function Download() {
   const input = useRef<HTMLTextAreaElement>(null)
   const pending = useRef(new Map<string, AbortController>())
   const run = useAction()
-  const { jobs } = useJobs()
+  const { jobs, keep } = useJobs()
 
   // Consulta cada enlace en cuanto se deja de escribir y descarta los que se han borrado.
   useEffect(() => {
@@ -179,7 +179,7 @@ export function Download() {
               )
             )}
           </div>
-          {!started && <p className="mt-3 text-muted">Sirven vídeos, Shorts y playlists. Puedes pegar varios enlaces a la vez.</p>}
+          {!started && <p className="mt-3 text-muted">Sirven vídeos, Shorts y playlists. Puedes pegar varios enlaces a la vez. Cada descarga espera {Math.round(keep / 60)} min a que la guardes y luego se borra.</p>}
         </div>
 
         <section aria-label="Vista previa" aria-busy={loading} className={`lg:col-start-2 lg:row-span-2 lg:row-start-1 ${entries.length > 1 ? 'grid grid-cols-2 gap-3 sm:gap-4' : ''} ${started ? '' : 'max-lg:hidden'}`}>

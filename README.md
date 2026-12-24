@@ -2,7 +2,9 @@
 
 Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador, pensada para uso personal en una red local.
 
-> **Estado: fase 2 de 5.** Descarga vídeos, Shorts y playlists de principio a fin. Todavía no están la biblioteca (fase 3), el editor (fase 4) ni la instalación en Proxmox (fase 5).
+> **Estado:** descarga vídeos, Shorts y playlists de principio a fin. Faltan el editor y la instalación en Proxmox.
+
+> **No tiene contraseña.** Cualquiera que llegue a su dirección puede usarla. Mantenla dentro de tu red local: no abras su puerto en el router. Para usarla desde fuera, conéctate antes a tu red con una VPN.
 
 ## Qué hace ahora
 
@@ -12,7 +14,8 @@ Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador
 - Vídeo en MP4, MKV o WebM, sin recodificar. Audio en MP3, M4A, Opus, FLAC o WAV. También solo la miniatura.
 - Capítulos, metadatos y miniatura incrustados cuando el formato lo permite; subtítulos incrustados o en `.srt`.
 - Cola persistente con progreso en directo, cancelar, reintentar y límite de descargas simultáneas. Tras un reinicio continúa donde estaba.
-- Acceso con contraseña y `cookies.txt` opcional.
+- Las descargas son de paso: se borran solas a los 15 minutos. Guárdalas antes en tu dispositivo.
+- `cookies.txt` opcional.
 
 ## Ponerlo en marcha en Windows (desarrollo)
 
@@ -34,11 +37,7 @@ cd backend
 ..\.venv\Scripts\python -m app.dev
 ```
 
-Abre <http://localhost:8080>. La primera vez pide un código de instalación, que se obtiene en otra terminal, también desde `backend`:
-
-```powershell
-..\.venv\Scripts\python -m app.cli setup-code
-```
+Abre <http://localhost:8080>.
 
 ## Configuración
 
@@ -48,7 +47,10 @@ Abre <http://localhost:8080>. La primera vez pide un código de instalación, qu
 | `DYT_MEDIA_DIR` | `<datos>/media` | Archivos descargados |
 | `DYT_FFMPEG_DIR` | `.tools/ffmpeg/bin` o el `PATH` | Carpeta de ffmpeg y ffprobe |
 | `DYT_HOST` / `DYT_PORT` | `127.0.0.1` / `8080` | Dirección en la que escucha |
-| `DYT_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy inverso de confianza, para detectar HTTPS |
+| `DYT_KEEP_MINUTES` | `15` | Minutos que dura una descarga en el servidor |
+| `DYT_ALLOWED_HOSTS` | vacío | Dominios propios desde los que se puede abrir, separados por comas |
+
+Sin configurar nada se puede entrar por IP, por el nombre del equipo o por nombres locales (`.local`, `.lan`, `.home`, `.home.arpa`, `.internal`). Los demás dominios se rechazan, para que una web ajena no pueda usar tu navegador como puente hacia la aplicación.
 
 ## Tests
 
@@ -61,11 +63,18 @@ cd backend
 
 ## Copias de seguridad
 
-Para la aplicación y copia las carpetas de datos y de medios. La de datos contiene el hash de la contraseña y, si las has subido, tus cookies: guárdala en un sitio privado.
+Solo merece la pena copiar la carpeta de datos, con la aplicación parada: contiene los ajustes, la cola y, si las has subido, tus cookies. Guárdala en un sitio privado.
+
+## Cuándo se borran las descargas
+
+- A los 15 minutos de terminar. En una playlist, a los 15 minutos de que termine el último vídeo.
+- Si en ese momento te estás guardando el archivo, el borrado espera a que acabe.
+- En la cola queda la entrada «Caducado» durante un día, con un botón para volver a descargarlo.
+- Quitar algo de la lista no adelanta el borrado.
 
 ## Playlists: detalles útiles
 
-- El número de cada archivo es el que tiene en la playlist. Si más adelante descargas los vídeos que faltan, irán a la misma carpeta.
+- El número de cada archivo es el que tiene en la playlist. Si más adelante descargas los vídeos que faltan, conservarán su número.
 - Se muestran como máximo los 1000 primeros vídeos.
 - Un enlace a un vídeo abierto desde una playlist se trata como un vídeo suelto; el botón «Ver la playlist entera» carga el resto.
 - Las mezclas automáticas de YouTube no se pueden listar. Las playlists privadas, como «Ver más tarde», necesitan tus cookies.
@@ -77,5 +86,5 @@ Para la aplicación y copia las carpetas de datos y de medios. La de datos conti
 - **Falla casi toda una playlist larga.** YouTube limita las peticiones cuando se descargan cientos de vídeos seguidos. Espera un rato y pulsa «Reintentar»; bajar las descargas simultáneas a 1 en Ajustes también ayuda.
 - **Faltan calidades o hay errores 403.** Suele arreglarse actualizando yt-dlp: `.venv\Scripts\python -m pip install -U "yt-dlp[default,deno]"`. No hace falta reiniciar.
 - **Un vídeo en 1440p o 4K no se ve en un dispositivo antiguo.** En esas calidades YouTube usa AV1 o VP9. Descárgalo en 1080p, que suele venir en H.264.
-- **He olvidado la contraseña.** Desde `backend`: `..\.venv\Scripts\python -m app.cli reset-password`.
+- **«Esta dirección no está permitida».** Entras con un dominio propio: añádelo a `DYT_ALLOWED_HOSTS`.
 - **«Ya hay otro worker en marcha».** La aplicación ya está abierta con esa carpeta de datos.

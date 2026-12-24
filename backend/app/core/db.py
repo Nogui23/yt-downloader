@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -90,6 +91,13 @@ MIGRATIONS = [
     CREATE INDEX jobs_group ON jobs(group_id);
     CREATE INDEX media_group ON media(group_id);
     """,
+    # Sin contraseña y con descargas de paso. Lo que ya estaba guardado no caduca.
+    """
+    DROP TABLE sessions;
+    DROP TABLE auth;
+    ALTER TABLE media ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE media ADD COLUMN in_use_until REAL NOT NULL DEFAULT 0;
+    """,
 ]
 
 
@@ -115,6 +123,11 @@ def transaction() -> Iterator[sqlite3.Connection]:
             conn.execute("ROLLBACK")
             raise
         conn.execute("COMMIT")
+
+
+def paths_of(media: sqlite3.Row) -> list[str]:
+    """El archivo principal y sus acompañantes (subtítulos, miniatura)."""
+    return [media["path"], *json.loads(media["sidecars"])]
 
 
 def migrate() -> None:

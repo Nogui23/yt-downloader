@@ -7,11 +7,6 @@ export class ApiError extends Error {
   }
 }
 
-let onUnauthorized = () => {}
-export function setUnauthorizedHandler(handler: () => void) {
-  onUnauthorized = handler
-}
-
 export async function api<T = void>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const form = body instanceof FormData
   let response: Response
@@ -29,7 +24,6 @@ export async function api<T = void>(path: string, method = 'GET', body?: unknown
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    if (response.status === 401) onUnauthorized()
     throw new ApiError(data?.detail ?? 'El servidor ha devuelto un error inesperado.', response.status)
   }
   return data as T
@@ -112,8 +106,9 @@ export interface Job {
   media_id: string | null
   group: { id: string; title: string; channel: string | null } | null
   position: number | null
-  file: { name: string; size: number; sidecars: string[] } | null
+  file: { name: string; size: number; sidecars: string[]; /** Segundos que dura en el servidor. */ lasts: number | null } | null
   created_at: number
+  finished_at: number | null
 }
 
 export interface Settings {
@@ -126,5 +121,6 @@ export interface System {
   disk_free: number
   media_used: number
   media_dir: string
+  keep_minutes: number
   ytdlp_version: string
 }

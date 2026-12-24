@@ -10,11 +10,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 
 from .api import routes
-from .core import auth, db
+from .core import db, hosts
 from .core.config import get_config
 from .core.errors import AppError
 
-log = logging.getLogger("web")
 CSP = (
     "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; "
     "media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -24,8 +23,6 @@ CSP = (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.migrate()
-    if auth.ensure_setup_code():
-        log.warning("Falta crear la contraseña. El código está en %s", get_config().setup_code_path)
     yield
 
 
@@ -34,6 +31,8 @@ app = FastAPI(title="Descargador", lifespan=lifespan, docs_url=None, redoc_url=N
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    if not hosts.is_local(request.headers.get("host", ""), get_config().allowed_hosts):
+        return JSONResponse({"detail": "Esta dirección no está permitida. Añádela a DYT_ALLOWED_HOSTS en el servidor."}, 403)
     # Una web ajena no puede añadir esta cabecera sin permiso CORS, que no se concede.
     if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-requested-with") != "dyt":
         return JSONResponse({"detail": "Petición no permitida."}, 403)
@@ -57,8 +56,7 @@ async def validation_error(_: Request, error: RequestValidationError) -> JSONRes
     return JSONResponse({"detail": f"Hay datos no válidos: {fields}."}, 422)
 
 
-app.include_router(routes.public)
-app.include_router(routes.private)
+app.include_router(routes.router)
 
 
 @app.get("/{path:path}")
@@ -85,8 +83,6 @@ def main() -> None:
         app,
         host=config.host,
         port=config.port,
-        proxy_headers=True,
-        forwarded_allow_ips=config.forwarded_allow_ips,
         timeout_graceful_shutdown=3,
         access_log=False,
     )

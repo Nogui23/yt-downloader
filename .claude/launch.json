@@ -23,7 +23,8 @@
       "env": {
         "PYTHONPATH": "backend",
         "DYT_DATA_DIR": "../.data-pruebas",
-        "DYT_PORT": "8099"
+        "DYT_PORT": "8099",
+        "DYT_KEEP_MINUTES": "1"
       },
       "port": 8099
     }

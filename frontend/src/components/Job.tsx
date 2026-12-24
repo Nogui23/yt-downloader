@@ -3,6 +3,7 @@ import { api, type Job } from '../lib/api'
 import { bytes, describe, language, remaining } from '../lib/format'
 import { Artwork, videoId } from './Artwork'
 import { Cassette, Reels } from './Cassette'
+import { Expiry } from './Expiry'
 import { Icon } from './icons'
 import { buttonClass, IconButton, Note, useAction } from './ui'
 
@@ -26,7 +27,7 @@ export function position(job: Job): number {
 
 function headline(job: Job): string {
   if (job.status === 'running') return job.stage === 'downloading' && job.progress != null ? `${Math.floor(job.progress * 100)} %` : stages[job.stage ?? 'preparing']
-  if (job.status === 'done') return job.file ? bytes(job.file.size) : 'Archivo borrado'
+  if (job.status === 'done') return job.file ? bytes(job.file.size) : 'Caducado'
   return { queued: 'En espera', failed: 'Ha fallado', canceled: 'Cancelado' }[job.status]
 }
 
@@ -39,7 +40,7 @@ function Actions({ job }: { job: Job }) {
         <IconButton icon="close" label="Cancelar descarga" disabled={job.stage === 'canceling' || job.stage === 'saving'} onClick={act('/cancel', 'POST')} />
       ) : (
         <>
-          {job.status !== 'done' && <IconButton icon="retry" label="Reintentar" onClick={act('/retry', 'POST')} />}
+          {!job.file && <IconButton icon="retry" label={job.status === 'done' ? 'Volver a descargar' : 'Reintentar'} onClick={act('/retry', 'POST')} />}
           <IconButton icon="close" label="Quitar de la lista" onClick={act('', 'DELETE')} />
         </>
       )}
@@ -73,13 +74,18 @@ export const JobSpine = memo(function JobSpine({ job, inside = false }: { job: J
     <li className={`shell kind-${job.options.kind} flex flex-wrap items-stretch rounded-lg ${inside ? 'py-1 [contain-intrinsic-size:auto_5rem] [content-visibility:auto]' : 'p-1.5'}`} style={inside ? { boxShadow: 'none' } : undefined}>
       <div className="paper flex min-w-0 flex-1 basis-64 items-stretch overflow-hidden rounded-[4px]">
         <span aria-hidden="true" className="w-3 shrink-0" style={{ background: 'var(--kind)' }} />
-        <Artwork id={videoId(job.url)} className={`aspect-video w-24 shrink-0 self-center sm:w-32 ${job.status === 'failed' || job.status === 'canceled' ? 'opacity-60 grayscale' : ''}`} />
+        <Artwork id={videoId(job.url)} className={`aspect-video w-24 shrink-0 self-center sm:w-32 ${!job.file && !isActive(job) ? 'opacity-60 grayscale' : ''}`} />
         <div className="min-w-0 flex-1 self-center px-3 py-2.5 sm:px-4">
           <h3 className="heading line-clamp-2 text-[17px] wrap-anywhere">
             {job.position != null && <span className="narrow mr-1.5 text-muted">{job.position}</span>}
             {job.title}
           </h3>
           {!inside && <p className="narrow mt-1 text-[15px] text-muted">{describe(job.options)}</p>}
+          {!inside && (
+            <div className="narrow text-[15px]">
+              <Expiry jobs={[job]} />
+            </div>
+          )}
           {job.error && <Spaced tone="error">{job.error}</Spaced>}
           {job.warning && <Spaced tone="warn">{job.warning}</Spaced>}
         </div>

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import time
 import uuid
@@ -79,7 +78,7 @@ def retry(group_id: str) -> None:
     with db.connect() as conn:
         done = conn.execute(
             f"UPDATE jobs SET status = 'queued', attempts = 0, {jobs.RESET}, created_at = ? + position * {STEP}, "
-            "updated_at = ? WHERE group_id = ? AND status IN ('failed', 'canceled')",
+            f"updated_at = ? WHERE group_id = ? AND {jobs.REPEATABLE}",
             (now, now, group_id),
         )
     if not done.rowcount:
@@ -97,9 +96,12 @@ def remove(group_id: str) -> None:
         conn.execute("DELETE FROM jobs WHERE group_id = ?", (group_id,))
 
 
-def files(group_id: str) -> list[str]:
-    """Rutas relativas de todo lo descargado, con sus archivos acompañantes."""
+def media(group_id: str) -> list[sqlite3.Row]:
     get(group_id)
     with db.connect() as conn:
-        rows = conn.execute("SELECT path, sidecars FROM media WHERE group_id = ? ORDER BY path", (group_id,)).fetchall()
-    return [path for row in rows for path in (row["path"], *json.loads(row["sidecars"]))]
+        return conn.execute("SELECT id, path, sidecars FROM media WHERE group_id = ? ORDER BY path", (group_id,)).fetchall()
+
+
+def files(group_id: str) -> list[str]:
+    """Rutas relativas de todo lo descargado, con sus archivos acompañantes."""
+    return [path for row in media(group_id) for path in db.paths_of(row)]

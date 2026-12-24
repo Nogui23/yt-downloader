@@ -9,12 +9,14 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 from ..core import db, settings
 from ..core.config import BACKEND_DIR, get_config
-from . import jobs
+from . import cleanup, jobs
 
 log = logging.getLogger("worker")
+CLEANUP_SECONDS = 5
 
 
 def single_instance():
@@ -97,10 +99,14 @@ class Worker:
 
     def loop(self) -> None:
         self.recover()
+        next_cleanup = 0.0
         try:
             while not self.stop.wait(0.4):
                 try:
                     self.tick()
+                    if time.monotonic() >= next_cleanup:
+                        next_cleanup = time.monotonic() + CLEANUP_SECONDS
+                        cleanup.run()
                 except Exception:
                     log.exception("Error en la cola; se reintenta")
                     self.stop.wait(3)

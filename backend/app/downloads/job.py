@@ -155,8 +155,8 @@ def store(job: sqlite3.Row, options: DownloadOptions, info: dict[str, Any], work
         with db.transaction() as conn:
             conn.execute(
                 "INSERT INTO media(id, kind, title, channel, source_id, source_url, upload_date, path, sidecars, size,"
-                " duration, width, height, vcodec, acodec, container, has_thumbnail, created_at, group_id)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " duration, width, height, vcodec, acodec, container, has_thumbnail, created_at, group_id,"
+                " temporary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
                 (media_id, "image" if options.kind == "thumbnail" else options.kind, title,
                  info.get("channel") or info.get("uploader"), info["id"], job["url"], info.get("upload_date"), path,
                  json.dumps(placed[1:]), size, None if options.kind == "thumbnail" else details["duration"],

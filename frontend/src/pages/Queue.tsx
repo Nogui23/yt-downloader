@@ -68,7 +68,7 @@ export function Queue() {
             void run(() => api('/jobs/finished', 'DELETE'))
           }}
         >
-          <p className="text-muted">Solo se borra esta lista. Los archivos descargados siguen en el servidor.</p>
+          <p className="text-muted">Lo que no hayas guardado en tu dispositivo dejará de estar a mano: los archivos se borran solos.</p>
         </Confirm>
       )}
     </div>

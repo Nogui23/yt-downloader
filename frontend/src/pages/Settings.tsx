@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Confirm, Note, Segmented, Spinner, useAction } from '../components/ui'
 import { api, type Settings as Values, type System } from '../lib/api'
 import { bytes } from '../lib/format'
@@ -25,7 +25,7 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   )
 }
 
-export function Settings({ onLogout }: { onLogout: () => void }) {
+export function Settings() {
   const [values, setValues] = useState<Values | null>(null)
   const [system, setSystem] = useState<System | null>(null)
   const [hasCookies, setHasCookies] = useState(false)
@@ -70,7 +70,7 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
                 <div className="h-full bg-rec" style={{ width: `${used * 100}%` }} />
               </div>
             </div>
-            <Row label="Tus descargas" hint={system.media_dir}>
+            <Row label="Tus descargas" hint={`Se borran solas a los ${system.keep_minutes} minutos. Están en ${system.media_dir}`}>
               <span className="text-muted tabular-nums">{bytes(system.media_used)}</span>
             </Row>
             <Row label="Espacio que se reserva" hint="No se descarga nada si quedaría menos que esto.">
@@ -110,7 +110,6 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
           </Section>
 
           <Cookies present={hasCookies} onChange={setHasCookies} />
-          <PasswordForm onLogout={() => run(() => api('/logout', 'POST')).then((ok) => ok && onLogout())} />
           <p className="text-sm text-muted lg:pl-[15.5rem]">yt-dlp {system.ytdlp_version}</p>
         </>
       )}
@@ -163,38 +162,6 @@ function Cookies({ present, onChange }: { present: boolean; onChange: (present: 
           <p className="text-muted">Los vídeos que necesiten tu cuenta dejarán de poder descargarse.</p>
         </Confirm>
       )}
-    </Section>
-  )
-}
-
-function PasswordForm({ onLogout }: { onLogout: () => void }) {
-  const run = useAction()
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const body = { current: data.get('current'), new: data.get('new') }
-    if (await run(() => api('/password', 'POST', body), 'Contraseña cambiada')) form.reset()
-  }
-  return (
-    <Section title="Acceso">
-      <form onSubmit={submit} className="grid gap-4 py-5 sm:grid-cols-2">
-        <label className="block space-y-1.5">
-          <span className="font-bold">Contraseña actual</span>
-          <input name="current" type="password" required autoComplete="current-password" className="field w-full" />
-        </label>
-        <label className="block space-y-1.5">
-          <span className="font-bold">Contraseña nueva</span>
-          <input name="new" type="password" required minLength={8} autoComplete="new-password" className="field w-full" />
-        </label>
-        <Button type="submit" className="sm:justify-self-start">
-          Cambiar contraseña
-        </Button>
-        <p className="self-center text-[15px] text-muted">Se cerrará la sesión en los demás dispositivos.</p>
-      </form>
-      <Row label="Este dispositivo">
-        <Button onClick={onLogout}>Cerrar sesión</Button>
-      </Row>
     </Section>
   )
 }

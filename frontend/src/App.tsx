@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Icon, type IconName } from './components/icons'
-import { Button, Spinner, ToastProvider } from './components/ui'
-import { api, setUnauthorizedHandler } from './lib/api'
+import { Spinner, ToastProvider } from './components/ui'
 import { connectJobs, useJobs } from './lib/jobs'
 import { navigate, usePath } from './lib/router'
-import { Access } from './pages/Access'
 import { Download } from './pages/Download'
 import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
@@ -16,42 +14,17 @@ const sections: { path: string; label: string; icon: IconName }[] = [
 ]
 
 export function App() {
-  const [session, setSession] = useState<{ configured: boolean; authenticated: boolean } | null>(null)
-  const [error, setError] = useState('')
-  const load = useCallback(() => {
-    setError('')
-    api<{ configured: boolean; authenticated: boolean }>('/session').then(setSession, (reason: Error) => setError(reason.message))
-  }, [])
-  useEffect(() => {
-    setUnauthorizedHandler(load)
-    load()
-  }, [load])
-
-  if (error)
-    return (
-      <main className="grid min-h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
-        <p role="alert">{error}</p>
-        <Button onClick={load}>Reintentar</Button>
-      </main>
-    )
-  if (!session)
-    return (
-      <main className="grid min-h-dvh place-items-center text-muted" aria-label="Cargando">
-        <Spinner className="size-7" />
-      </main>
-    )
-  if (!session.authenticated) return <Access configured={session.configured} onDone={load} />
   return (
     <ToastProvider>
-      <Shell onLogout={load} />
+      <Shell />
     </ToastProvider>
   )
 }
 
-function Shell({ onLogout }: { onLogout: () => void }) {
+function Shell() {
   const path = usePath()
   const { jobs, connected } = useJobs()
-  useEffect(() => connectJobs(onLogout), [onLogout])
+  useEffect(connectJobs, [])
   const active = jobs?.filter((j) => j.status === 'running' || j.status === 'queued').length ?? 0
   const current = sections.find((s) => s.path === path) ?? sections[0]
   useEffect(() => {
@@ -98,7 +71,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         )}
         {current.path === '/' && <Download />}
         {current.path === '/cola' && <Queue />}
-        {current.path === '/ajustes' && <Settings onLogout={onLogout} />}
+        {current.path === '/ajustes' && <Settings />}
       </main>
     </>
   )

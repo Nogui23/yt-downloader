@@ -22,7 +22,8 @@ class Config:
     ffmpeg_dir: Path | None
     host: str
     port: int
-    forwarded_allow_ips: str
+    allowed_hosts: frozenset[str]
+    keep_seconds: float
 
     @property
     def db_path(self) -> Path:
@@ -39,10 +40,6 @@ class Config:
     @property
     def cookies_path(self) -> Path:
         return self.data_dir / "secrets" / "cookies.txt"
-
-    @property
-    def setup_code_path(self) -> Path:
-        return self.data_dir / "secrets" / "setup-code"
 
     def tool(self, name: str) -> str:
         """Ruta de ffmpeg o ffprobe."""
@@ -76,5 +73,6 @@ def get_config() -> Config:
         ffmpeg_dir=Path(ffmpeg).resolve() if ffmpeg else None,
         host=env("DYT_HOST") or "127.0.0.1",
         port=int(env("DYT_PORT") or 8080),
-        forwarded_allow_ips=env("DYT_FORWARDED_ALLOW_IPS") or "127.0.0.1",
+        allowed_hosts=frozenset((env("DYT_ALLOWED_HOSTS") or "").lower().replace(",", " ").split()),
+        keep_seconds=float(env("DYT_KEEP_MINUTES") or 15) * 60,
     )

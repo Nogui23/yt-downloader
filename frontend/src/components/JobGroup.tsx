@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, type Job } from '../lib/api'
 import { bytes, describe } from '../lib/format'
 import { Reels } from './Cassette'
+import { Expiry } from './Expiry'
 import { Icon } from './icons'
 import { JobSpine, position } from './Job'
 import { Button, buttonClass, IconButton, useAction } from './ui'
@@ -40,6 +41,7 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
   const count = (...states: Job['status'][]) => jobs.filter((job) => states.includes(job.status)).length
   const [done, failed, canceled, active] = [count('done'), count('failed'), count('canceled'), count('queued', 'running')]
   const saved = jobs.filter((job) => job.file)
+  const expired = done - saved.length
   const size = saved.reduce((sum, job) => sum + job.file!.size, 0)
   const progress = jobs.reduce((sum, job) => sum + position(job), 0) / jobs.length
   const act = (action: string, method = 'POST') => () => void run(() => api(`/groups/${group.id}${action}`, method))
@@ -54,6 +56,9 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
           <div className="min-w-0 flex-1">
             <h3 className="heading line-clamp-2 text-xl wrap-anywhere">{group.title}</h3>
             <p className="narrow mt-1 text-[15px] text-muted">{describe(jobs[0].options)}</p>
+            <div className="narrow text-[15px]">
+              <Expiry jobs={jobs} active={active > 0} />
+            </div>
           </div>
           <p className="shrink-0 text-right tabular-nums">
             <span className="wide block text-3xl">
@@ -65,7 +70,7 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-2 sm:pl-2">
         <Reels progress={progress} spinning={jobs.some((job) => job.status === 'running')} label={`Progreso de la playlist ${group.title}`} className="w-28 shrink-0" />
-        <span className="narrow min-w-16 flex-1 font-bold tabular-nums">{active ? `${Math.floor(progress * 100)} %` : saved.length ? bytes(size) : ''}</span>
+        <span className="narrow min-w-16 flex-1 font-bold tabular-nums">{active ? `${Math.floor(progress * 100)} %` : saved.length ? bytes(size) : expired ? 'Caducada' : ''}</span>
         {!active && (
           <div className="sm:order-last">
             <IconButton icon="close" label="Quitar playlist de la lista" onClick={act('', 'DELETE')} />
@@ -78,10 +83,10 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
               Guardar ZIP<span className="sr-only"> de «{group.title}» en mi ordenador</span>
             </a>
           )}
-          {failed + canceled > 0 && (
+          {failed + canceled + expired > 0 && (
             <Button onClick={act('/retry')}>
               <Icon name="retry" />
-              Reintentar {failed + canceled}
+              {failed + canceled ? `Reintentar ${failed + canceled + expired}` : 'Volver a descargar'}
             </Button>
           )}
           {active > 0 && <Button onClick={act('/cancel')}>Cancelar</Button>}
