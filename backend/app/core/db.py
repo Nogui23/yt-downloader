@@ -72,6 +72,24 @@ MIGRATIONS = [
     );
     CREATE INDEX jobs_status ON jobs(status, created_at);
     """,
+    """
+    CREATE TABLE groups (
+        id TEXT PRIMARY KEY,
+        source_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        channel TEXT,
+        folder TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX groups_source ON groups(source_id, created_at);
+    ALTER TABLE jobs ADD COLUMN group_id TEXT REFERENCES groups(id) ON DELETE SET NULL;
+    ALTER TABLE jobs ADD COLUMN position INTEGER;
+    ALTER TABLE media ADD COLUMN group_id TEXT REFERENCES groups(id) ON DELETE SET NULL;
+    CREATE INDEX jobs_group ON jobs(group_id);
+    CREATE INDEX media_group ON media(group_id);
+    """,
 ]
 
 

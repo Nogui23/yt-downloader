@@ -16,7 +16,7 @@ from ..core.config import get_config
 from ..core.errors import AppError
 from ..core.files import ensure_free_space, media_path, place_file
 from ..media.probe import make_thumbnail, probe
-from ..worker import jobs
+from ..worker import groups, jobs
 from . import messages
 from .formats import DownloadOptions, estimate, pick
 from .inspect_cli import check_live
@@ -138,26 +138,30 @@ def store(job: sqlite3.Row, options: DownloadOptions, info: dict[str, Any], work
     size = source.stat().st_size
     placed: list[str] = []
     try:
-        path = place_file(source, title, suffix)
+        name, folder = title, ""
+        if job["group_id"]:
+            group = groups.get(job["group_id"])
+            name, folder = groups.numbered(group, job["position"], title), group["folder"]
+        path = place_file(source, name, suffix, folder)
         placed.append(path)
         stem = Path(path).stem
         if options.kind != "thumbnail":
             if thumbnail and thumbnail.exists() and output_suffix(options) not in EMBEDS_THUMBNAIL:
-                placed.append(place_file(thumbnail, stem, thumbnail.suffix))
+                placed.append(place_file(thumbnail, stem, thumbnail.suffix, folder))
             if options.subtitles and not embeds_subtitles(options):
                 for subtitle in sorted(workdir.glob("media.*.srt")):
-                    placed.append(place_file(subtitle, stem, subtitle.name.removeprefix("media")))
+                    placed.append(place_file(subtitle, stem, subtitle.name.removeprefix("media"), folder))
         now = time.time()
         with db.transaction() as conn:
             conn.execute(
                 "INSERT INTO media(id, kind, title, channel, source_id, source_url, upload_date, path, sidecars, size,"
-                " duration, width, height, vcodec, acodec, container, has_thumbnail, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " duration, width, height, vcodec, acodec, container, has_thumbnail, created_at, group_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (media_id, "image" if options.kind == "thumbnail" else options.kind, title,
                  info.get("channel") or info.get("uploader"), info["id"], job["url"], info.get("upload_date"), path,
                  json.dumps(placed[1:]), size, None if options.kind == "thumbnail" else details["duration"],
                  details["width"], details["height"], details["vcodec"], details["acodec"], suffix[1:],
-                 int(has_thumbnail), now),
+                 int(has_thumbnail), now, job["group_id"]),
             )  # fmt: skip
             conn.execute(
                 "UPDATE jobs SET status = 'done', stage = NULL, speed = NULL, eta = NULL, progress = 1, media_id = ?,"

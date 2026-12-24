@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Cassette } from '../components/Cassette'
-import { JobSpine, JobTape } from '../components/Job'
+import { JobTape } from '../components/Job'
+import { collect, JobItem, type Item } from '../components/JobGroup'
 import { Button, buttonClass, Confirm, Spinner, useAction } from '../components/ui'
-import { api, type Job } from '../lib/api'
+import { api } from '../lib/api'
 import { useJobs } from '../lib/jobs'
 import { navigate } from '../lib/router'
 
@@ -12,8 +13,11 @@ export function Queue() {
   const run = useAction()
   // Lo pendiente, en el orden en que se descargará.
   const running = (jobs ?? []).filter((j) => j.status === 'running').reverse()
-  const queued = (jobs ?? []).filter((j) => j.status === 'queued').reverse()
-  const finished = (jobs ?? []).filter((j) => !['running', 'queued'].includes(j.status))
+  const items = collect(jobs ?? [])
+  const pending = (status: string) => status === 'queued' || status === 'running'
+  // Una playlist sigue a la vista entera mientras le quede algo por descargar.
+  const queued = items.filter((i) => (i.jobs ? i.jobs.some((j) => pending(j.status)) : i.job.status === 'queued')).reverse()
+  const finished = items.filter((i) => !(i.jobs ?? [i.job]).some((j) => pending(j.status)))
 
   if (!jobs)
     return (
@@ -52,8 +56,8 @@ export function Queue() {
           ))}
         </section>
       )}
-      <List title="A continuación" jobs={queued} />
-      <List title="Terminadas" jobs={finished} action={<Button onClick={() => setConfirming(true)}>Vaciar</Button>} />
+      <List title="Pendientes" items={queued} />
+      <List title="Terminadas" items={finished} action={<Button onClick={() => setConfirming(true)}>Vaciar</Button>} />
       {confirming && (
         <Confirm
           title="¿Vaciar las terminadas?"
@@ -71,8 +75,8 @@ export function Queue() {
   )
 }
 
-function List({ title, jobs, action }: { title: string; jobs: Job[]; action?: React.ReactNode }) {
-  if (!jobs.length) return null
+function List({ title, items, action }: { title: string; items: Item[]; action?: React.ReactNode }) {
+  if (!items.length) return null
   return (
     <section aria-label={title}>
       <div className="mb-3 flex min-h-11 items-center justify-between">
@@ -80,8 +84,8 @@ function List({ title, jobs, action }: { title: string; jobs: Job[]; action?: Re
         {action}
       </div>
       <ul className="space-y-1.5">
-        {jobs.map((job) => (
-          <JobSpine key={job.id} job={job} />
+        {items.map((item) => (
+          <JobItem key={item.id} item={item} />
         ))}
       </ul>
     </section>

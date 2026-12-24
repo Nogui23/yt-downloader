@@ -14,7 +14,7 @@ from app.core import config, db
 from app.core.config import get_config
 from app.downloads import job as download
 from app.media.probe import probe
-from app.worker import jobs
+from app.worker import groups, jobs
 
 ID = "jNQXAC9IVRw"
 SRT = "1\n00:00:00,000 --> 00:00:01,000\nHola\n"
@@ -70,11 +70,17 @@ def run(site, monkeypatch):
             **extra,
         }  # fmt: skip
 
-    def start(options, **extra):
+    def start(options, group=None, **extra):
         monkeypatch.setattr(
             yt_dlp.YoutubeDL, "extract_info", lambda self, url, download: self.process_ie_result(raw(**extra), download=False)
         )
-        job_id = jobs.create("download", f"https://www.youtube.com/watch?v={ID}", options, {"title": "?"})
+        url = f"https://www.youtube.com/watch?v={ID}"
+        if group:
+            with db.transaction() as conn:
+                groups.create(conn, group, [{"id": ID, "url": url, "title": "?", "position": 7}], options)
+            job_id = jobs.list_all()[0]["id"]
+        else:
+            job_id = jobs.create("download", url, options, {"title": "?"})
         download.run(jobs.claim())
         job = jobs.get(job_id)
         with db.connect() as conn:
@@ -146,6 +152,16 @@ def test_srt_sidecar(run, env):
     assert "fr" in job["warning"]
     listed = jobs.list_all()[0]["file"]
     assert listed == {"name": "Prueba vídeo 1.mp3", "size": media["size"], "sidecars": ["Prueba vídeo 1.es.srt"]}
+
+
+def test_playlist_goes_to_its_own_numbered_folder(run, env):
+    playlist = {"id": "PL1234567890", "url": "u", "title": "Mi lista: ../1", "count": 120}
+    job, media = run({"container": "webm"}, group=playlist)
+    assert (job["status"], job["error"]) == ("done", None)
+    assert media["path"] == "Mi lista .. 1/007 - Prueba vídeo 1.webm" and media["group_id"] == job["group_id"]
+    assert json.loads(media["sidecars"]) == ["Mi lista .. 1/007 - Prueba vídeo 1.jpg"]
+    assert groups.files(job["group_id"]) == [media["path"], *json.loads(media["sidecars"])]
+    assert all((env.media_dir / path).is_file() for path in groups.files(job["group_id"]))
 
 
 def test_failed_subtitles_do_not_lose_the_video(run, site):

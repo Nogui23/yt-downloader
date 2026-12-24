@@ -15,7 +15,7 @@ from ..core.errors import AppError
 ACTIVE = ("queued", "running")
 FINISHED = ("done", "failed", "canceled")
 MAX_ATTEMPTS = 3  # Un trabajo que tumba el servidor no debe reintentarse para siempre.
-_RESET = (
+RESET = (
     "stage = NULL, progress = NULL, speed = NULL, eta = NULL, downloaded = NULL, total = NULL, "
     "error = NULL, warning = NULL, cancel_requested = 0, finished_at = NULL"
 )
@@ -30,20 +30,35 @@ def public(row: sqlite3.Row) -> dict[str, Any]:
     if path:
         names = [PurePosixPath(p).name for p in json.loads(sidecars)]
         job["file"] = {"name": PurePosixPath(path).name, "size": job["media_size"], "sidecars": names}
+    group_id, title, channel = job.pop("group_id"), job.pop("group_title"), job.pop("group_channel")
+    job["group"] = {"id": group_id, "title": title, "channel": channel} if group_id else None
     del job["cancel_requested"], job["attempts"], job["media_size"]
     return job
 
 
-def create(kind: str, url: str, options: dict[str, Any], info: dict[str, Any]) -> str:
-    job_id, now = uuid.uuid4().hex, time.time()
-    with db.connect() as conn:
-        conn.execute(
-            "INSERT INTO jobs(id, kind, status, url, options, title, channel, thumbnail, duration, created_at, updated_at)"
-            " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
-            (job_id, kind, url, json.dumps(options), info["title"], info.get("channel"), info.get("thumbnail"),
-             info.get("duration"), now, now),
-        )  # fmt: skip
+def insert(
+    conn: sqlite3.Connection,
+    kind: str,
+    url: str,
+    options: dict[str, Any],
+    info: dict[str, Any],
+    created_at: float,
+    group_id: str | None = None,
+    position: int | None = None,
+) -> str:
+    job_id = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO jobs(id, kind, status, url, options, title, channel, thumbnail, duration, group_id, position,"
+        " created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (job_id, kind, url, json.dumps(options), info["title"], info.get("channel"), info.get("thumbnail"),
+         info.get("duration"), group_id, position, created_at, created_at),
+    )  # fmt: skip
     return job_id
+
+
+def create(kind: str, url: str, options: dict[str, Any], info: dict[str, Any]) -> str:
+    with db.connect() as conn:
+        return insert(conn, kind, url, options, info, time.time())
 
 
 def get(job_id: str) -> sqlite3.Row:
@@ -55,13 +70,25 @@ def get(job_id: str) -> sqlite3.Row:
 
 
 def list_all() -> list[dict[str, Any]]:
+    return changed_since({})[0]
+
+
+def changed_since(seen: dict[str, float]) -> tuple[list[dict[str, Any]], dict[str, float]]:
+    """Trabajos nuevos o modificados respecto a `seen`, y la versión actual de todos. Una playlist
+    larga son cientos de filas: solo se leen enteras las que cambian."""
     with db.connect() as conn:
+        conn.execute("BEGIN")  # Las dos lecturas ven el mismo estado.
+        current = {r["id"]: r["updated_at"] for r in conn.execute("SELECT id, updated_at FROM jobs")}
+        changed = [job_id for job_id, version in current.items() if seen.get(job_id) != version]
         rows = conn.execute(
-            "SELECT jobs.*, media.path AS media_path, media.sidecars AS media_sidecars, media.size AS media_size "
-            "FROM jobs LEFT JOIN media ON media.id = jobs.media_id "
-            "ORDER BY jobs.created_at DESC, jobs.rowid DESC LIMIT 1000"
+            "SELECT jobs.*, media.path AS media_path, media.sidecars AS media_sidecars, media.size AS media_size,"
+            " groups.title AS group_title, groups.channel AS group_channel "
+            "FROM jobs LEFT JOIN media ON media.id = jobs.media_id LEFT JOIN groups ON groups.id = jobs.group_id "
+            "WHERE jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs.created_at DESC, jobs.rowid DESC",
+            (json.dumps(changed),),
         ).fetchall()
-    return [public(r) for r in rows]
+        conn.execute("COMMIT")
+    return [public(r) for r in rows], current
 
 
 def update_running(job_id: str, **fields: Any) -> bool:
@@ -121,7 +148,7 @@ def retry(job_id: str) -> None:
     now = time.time()
     with db.connect() as conn:
         done = conn.execute(
-            f"UPDATE jobs SET status = 'queued', attempts = 0, {_RESET}, created_at = ?, updated_at = ? "
+            f"UPDATE jobs SET status = 'queued', attempts = 0, {RESET}, created_at = ?, updated_at = ? "
             "WHERE id = ? AND status IN ('failed', 'canceled')",
             (now, now, job_id),
         )
@@ -146,7 +173,7 @@ def requeue_interrupted(job_id: str | None = None) -> None:
             (now, now, MAX_ATTEMPTS, *args),
         )
         conn.execute(
-            f"UPDATE jobs SET status = 'queued', {_RESET}, updated_at = ? WHERE status = 'running' {where}",
+            f"UPDATE jobs SET status = 'queued', {RESET}, updated_at = ? WHERE status = 'running' {where}",
             (now, *args),
         )
 

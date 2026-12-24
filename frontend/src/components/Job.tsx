@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { api, type Job } from '../lib/api'
 import { bytes, describe, language, remaining } from '../lib/format'
 import { Artwork, videoId } from './Artwork'
@@ -18,10 +18,10 @@ const stages: Record<NonNullable<Job['stage']>, string> = {
 const isActive = (job: Job) => job.status === 'queued' || job.status === 'running'
 
 /** Cuánta cinta ha pasado: al terminar de bajar, toda, aunque quede procesar. */
-function position(job: Job): number {
+export function position(job: Job): number {
   if (job.status === 'done') return 1
   if (job.status !== 'running') return 0
-  return job.stage === 'downloading' || job.stage === 'preparing' ? (job.progress ?? 0) : 1
+  return !job.stage || job.stage === 'downloading' || job.stage === 'preparing' ? (job.progress ?? 0) : 1
 }
 
 function headline(job: Job): string {
@@ -66,17 +66,20 @@ export function JobTape({ job, solo }: { job: Job; solo: boolean }) {
   )
 }
 
-/** Una cinta vista de lomo, para apilarlas. */
-export function JobSpine({ job }: { job: Job }) {
+/** Una cinta vista de lomo, para apilarlas. Una playlist puede tener cientos: solo se redibuja la que cambia. */
+export const JobSpine = memo(function JobSpine({ job, inside = false }: { job: Job; inside?: boolean }) {
   const active = job.status === 'running'
   return (
-    <li className={`shell kind-${job.options.kind} flex flex-wrap items-stretch rounded-lg p-1.5`}>
+    <li className={`shell kind-${job.options.kind} flex flex-wrap items-stretch rounded-lg ${inside ? 'py-1 [contain-intrinsic-size:auto_5rem] [content-visibility:auto]' : 'p-1.5'}`} style={inside ? { boxShadow: 'none' } : undefined}>
       <div className="paper flex min-w-0 flex-1 basis-64 items-stretch overflow-hidden rounded-[4px]">
         <span aria-hidden="true" className="w-3 shrink-0" style={{ background: 'var(--kind)' }} />
         <Artwork id={videoId(job.url)} className={`aspect-video w-24 shrink-0 self-center sm:w-32 ${job.status === 'failed' || job.status === 'canceled' ? 'opacity-60 grayscale' : ''}`} />
         <div className="min-w-0 flex-1 self-center px-3 py-2.5 sm:px-4">
-          <h3 className="heading line-clamp-2 text-[17px] wrap-anywhere">{job.title}</h3>
-          <p className="narrow mt-1 text-[15px] text-muted">{describe(job.options)}</p>
+          <h3 className="heading line-clamp-2 text-[17px] wrap-anywhere">
+            {job.position != null && <span className="narrow mr-1.5 text-muted">{job.position}</span>}
+            {job.title}
+          </h3>
+          {!inside && <p className="narrow mt-1 text-[15px] text-muted">{describe(job.options)}</p>}
           {job.error && <Spaced tone="error">{job.error}</Spaced>}
           {job.warning && <Spaced tone="warn">{job.warning}</Spaced>}
         </div>
@@ -104,7 +107,7 @@ export function JobSpine({ job }: { job: Job }) {
       )}
     </li>
   )
-}
+})
 
 function Spaced({ tone, children }: { tone: 'error' | 'warn'; children: ReactNode }) {
   return (

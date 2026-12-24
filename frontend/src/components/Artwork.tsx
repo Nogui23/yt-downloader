@@ -22,6 +22,7 @@ export function Artwork({ id, size = 'small', className = '' }: { id: string; si
     <img
       src={`https://i.ytimg.com/vi/${id}/${name}.jpg`}
       alt=""
+      loading="lazy"
       referrerPolicy="no-referrer"
       className={`object-cover ${className}`}
       onError={next}

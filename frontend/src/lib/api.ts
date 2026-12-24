@@ -48,6 +48,8 @@ export interface Quality {
 }
 
 export interface Video {
+  type: 'video'
+  playlist_url: string | null
   id: string
   url: string
   title: string
@@ -58,6 +60,26 @@ export interface Video {
   subtitles: { code: string; name: string; auto: boolean }[]
   video: Record<Container, Quality[]>
   audio: Record<string, number | null>
+}
+
+export interface PlaylistVideo {
+  id: string
+  position: number
+  title: string
+  channel: string | null
+  duration: number | null
+  unavailable: string | null
+}
+
+export interface Playlist {
+  type: 'playlist'
+  id: string
+  url: string
+  title: string
+  channel: string | null
+  count: number
+  videos: PlaylistVideo[]
+  truncated: boolean
 }
 
 export interface Options {
@@ -88,6 +110,8 @@ export interface Job {
   error: string | null
   warning: string | null
   media_id: string | null
+  group: { id: string; title: string; channel: string | null } | null
+  position: number | null
   file: { name: string; size: number; sidecars: string[] } | null
   created_at: number
 }

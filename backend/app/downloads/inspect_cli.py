@@ -1,4 +1,4 @@
-"""Subproceso de la vista previa: lee {"url": …} por la entrada y escribe un JSON por la salida."""
+"""Subproceso de la vista previa: lee {"kind": …, "url": …} por la entrada y escribe un JSON por la salida."""
 
 from __future__ import annotations
 
@@ -55,7 +55,44 @@ def summarize(info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def run(url: str) -> dict[str, Any]:
+# Más allá, ni la lista ni la cola son manejables; las mezclas de YouTube no tienen final.
+MAX_VIDEOS = 1000
+_HIDDEN = {"[Private video]": "Privado", "[Deleted video]": "Eliminado"}
+_LIVE = {"is_live": "En directo", "is_upcoming": "Sin estrenar"}
+
+
+def summarize_playlist(info: dict[str, Any]) -> dict[str, Any]:
+    if info.get("_type") != "playlist":
+        raise AppError("Ese enlace no lleva a una playlist.")
+    videos = []
+    for position, entry in enumerate(info.get("entries") or [], start=1):
+        if not entry or not entry.get("id"):
+            continue  # Se salta, pero conserva su número.
+        title = entry.get("title")
+        videos.append({
+            "id": entry["id"],
+            "position": position,
+            "url": f"https://www.youtube.com/watch?v={entry['id']}",
+            "title": title if title and title not in _HIDDEN else f"Vídeo {entry['id']}",
+            "channel": entry.get("channel") or entry.get("uploader"),
+            "duration": entry.get("duration"),
+            "thumbnail": f"https://i.ytimg.com/vi/{entry['id']}/hqdefault.jpg",
+            "unavailable": _HIDDEN.get(title) or _LIVE.get(entry.get("live_status")),
+        })  # fmt: skip
+    if not videos:
+        raise AppError("La playlist está vacía.")
+    return {
+        "id": info["id"],
+        "url": f"https://www.youtube.com/playlist?list={info['id']}",
+        "title": info.get("title") or "Playlist",
+        "channel": info.get("channel") or info.get("uploader"),
+        "count": max(info.get("playlist_count") or 0, videos[-1]["position"]),
+        "videos": videos[:MAX_VIDEOS],
+        "truncated": len(videos) > MAX_VIDEOS,
+    }
+
+
+def run(kind: str, url: str) -> dict[str, Any]:
     import yt_dlp
 
     config = get_config()
@@ -63,8 +100,12 @@ def run(url: str) -> dict[str, Any]:
     workdir = Path(tempfile.mkdtemp(prefix="inspect-", dir=config.tmp_dir))
     try:
         options = base_options(workdir, Logger()) | {"skip_download": True, "ignore_no_formats_error": True}
+        if kind == "playlist":
+            # Solo la lista: consultar cada vídeo tardaría minutos.
+            options |= {"noplaylist": False, "extract_flat": "in_playlist", "playlistend": MAX_VIDEOS + 1}
         with yt_dlp.YoutubeDL(options) as ydl:
-            return {"video": summarize(ydl.extract_info(url, download=False))}
+            info = ydl.extract_info(url, download=False)
+            return {"result": summarize_playlist(info) if kind == "playlist" else summarize(info)}
     except AppError as error:
         return {"error": error.message}
     except yt_dlp.utils.YoutubeDLError as error:
@@ -74,4 +115,4 @@ def run(url: str) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(json.load(sys.stdin)["url"])))
+    print(json.dumps(run(**json.load(sys.stdin))))

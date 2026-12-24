@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Cassette } from '../components/Cassette'
 import { Icon } from '../components/icons'
-import { JobSpine } from '../components/Job'
+import { collect, JobItem } from '../components/JobGroup'
+import { PlaylistPicker, selectable } from '../components/PlaylistPicker'
 import { Button, IconButton, Note, OptionGrid, Segmented, Spinner, useAction, type Choice } from '../components/ui'
-import { api, type AudioFormat, type Container, type Options, type Video } from '../lib/api'
+import { api, type AudioFormat, type Container, type Options, type Playlist, type Video } from '../lib/api'
 import { bytes, language } from '../lib/format'
 import { useJobs } from '../lib/jobs'
 import { navigate } from '../lib/router'
 
-type Entry = { url: string; state: 'loading' } | { url: string; state: 'ready'; video: Video } | { url: string; state: 'error'; message: string }
+type Entry = { url: string; state: 'loading' } | { url: string; state: 'ready'; video: Video } | { url: string; state: 'playlist'; playlist: Playlist } | { url: string; state: 'error'; message: string }
 
 const DEFAULTS: Options = { kind: 'video', container: 'mp4', quality: 1080, audio_format: 'mp3', bitrate: 192, subtitles: null }
 
@@ -42,6 +43,7 @@ export function Download() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [options, setOptions] = useState(savedOptions)
   const [sending, setSending] = useState(false)
+  const [picked, setPicked] = useState<Record<string, Set<number>>>({})
   const input = useRef<HTMLTextAreaElement>(null)
   const pending = useRef(new Map<string, AbortController>())
   const run = useAction()
@@ -65,8 +67,12 @@ export function Download() {
           const update = (next: Entry) => {
             if (!controller.signal.aborted) setEntries((old) => old.map((e) => (e.url === url ? next : e)))
           }
-          api<Video>('/inspect', 'POST', { url }, controller.signal).then(
-            (video) => update({ url, state: 'ready', video }),
+          api<Video | Playlist>('/inspect', 'POST', { url }, controller.signal).then(
+            (found) => {
+              if (found.type === 'video') return update({ url, state: 'ready', video: found })
+              setPicked((old) => ({ ...old, [found.id]: new Set(selectable(found).map((v) => v.position)) }))
+              update({ url, state: 'playlist', playlist: found })
+            },
             (error: Error) => update({ url, state: 'error', message: error.message }),
           )
         }
@@ -94,6 +100,12 @@ export function Download() {
     for (const entry of entries) if (entry.state === 'ready') unique.set(entry.video.id, entry.video)
     return [...unique.values()]
   }, [entries])
+  const playlists = useMemo(() => {
+    const unique = new Map<string, Playlist>()
+    for (const entry of entries) if (entry.state === 'playlist') unique.set(entry.playlist.id, entry.playlist)
+    return [...unique.values()]
+  }, [entries])
+  const total = videos.length + playlists.reduce((sum, p) => sum + (picked[p.id]?.size ?? 0), 0)
   const loading = entries.some((e) => e.state === 'loading')
 
   const change = (next: Partial<Options>) => {
@@ -105,8 +117,15 @@ export function Download() {
   async function download() {
     setSending(true)
     const ok = await run(
-      () => api('/downloads', 'POST', { urls: videos.map((v) => v.url), options }),
-      videos.length > 1 ? `${videos.length} vídeos añadidos a la cola` : 'Añadido a la cola',
+      () =>
+        api('/downloads', 'POST', {
+          urls: videos.map((v) => v.url),
+          playlists: playlists
+            .map((p) => ({ url: p.url, videos: p.videos.filter((v) => picked[p.id]?.has(v.position)).map(({ id, position }) => ({ id, position })) }))
+            .filter((p) => p.videos.length),
+          options,
+        }),
+      total > 1 ? `${total} vídeos añadidos a la cola` : 'Añadido a la cola',
     )
     setSending(false)
     if (ok) {
@@ -118,7 +137,7 @@ export function Download() {
   }
 
   const drop = (url: string) => setText(splitUrls(text).filter((u) => u !== url).join('\n'))
-  const recent = (jobs ?? []).slice(0, 3)
+  const recent = collect(jobs ?? []).slice(0, 3)
   const started = entries.length > 0
 
   async function paste() {
@@ -160,22 +179,40 @@ export function Download() {
               )
             )}
           </div>
-          {!started && <p className="mt-3 text-muted">Sirven vídeos y Shorts. Puedes pegar varios enlaces a la vez.</p>}
+          {!started && <p className="mt-3 text-muted">Sirven vídeos, Shorts y playlists. Puedes pegar varios enlaces a la vez.</p>}
         </div>
 
         <section aria-label="Vista previa" aria-busy={loading} className={`lg:col-start-2 lg:row-span-2 lg:row-start-1 ${entries.length > 1 ? 'grid grid-cols-2 gap-3 sm:gap-4' : ''} ${started ? '' : 'max-lg:hidden'}`}>
           {!started && <Cassette title="Cinta sin grabar" kind="blank" large />}
-          {entries.map((entry) => (
-            <Preview key={entry.url} entry={entry} options={options} large={entries.length === 1} onRemove={entries.length > 1 ? () => drop(entry.url) : undefined} />
-          ))}
+          {entries.map((entry) =>
+            entry.state === 'playlist' ? (
+              <div key={entry.url} className="col-span-full min-w-0">
+                <PlaylistPicker
+                  playlist={entry.playlist}
+                  chosen={picked[entry.playlist.id]}
+                  onChange={(next) => setPicked((old) => ({ ...old, [entry.playlist.id]: next }))}
+                  onRemove={entries.length > 1 ? () => drop(entry.url) : undefined}
+                />
+              </div>
+            ) : (
+              <Preview
+                key={entry.url}
+                entry={entry}
+                options={options}
+                large={entries.length === 1}
+                onRemove={entries.length > 1 ? () => drop(entry.url) : undefined}
+                onPlaylist={(playlist) => setText(splitUrls(text).map((u) => (u === entry.url ? playlist : u)).join('\n'))}
+              />
+            ),
+          )}
         </section>
 
-        {videos.length > 0 && (
+        {videos.length + playlists.length > 0 && (
           <section aria-label="Formato" className="space-y-4 rounded-xl bg-sheet p-4 sm:p-5">
-            <FormatPicker videos={videos} options={options} onChange={change} />
-            <Button variant="primary" className="min-h-14 w-full text-lg" busy={sending} disabled={loading || !available(videos, options)} onClick={download}>
-              {videos.length > 1 ? `Descargar ${videos.length} vídeos` : 'Descargar'}
-              <Total videos={videos} options={options} />
+            <FormatPicker videos={videos} mixed={playlists.length > 0} options={options} onChange={change} />
+            <Button variant="primary" className="min-h-14 w-full text-lg" busy={sending} disabled={loading || !total || !available(videos, options)} onClick={download}>
+              {total > 1 ? `Descargar ${total} vídeos` : total || !playlists.length ? 'Descargar' : 'Elige algún vídeo'}
+              {!playlists.length && <Total videos={videos} options={options} />}
             </Button>
           </section>
         )}
@@ -192,8 +229,8 @@ export function Download() {
             </button>
           </div>
           <ul className="space-y-1.5">
-            {recent.map((job) => (
-              <JobSpine key={job.id} job={job} />
+            {recent.map((item) => (
+              <JobItem key={item.id} item={item} />
             ))}
           </ul>
         </section>
@@ -214,7 +251,7 @@ function Total({ videos, options }: { videos: Video[]; options: Options }) {
   return <span className="font-medium">({bytes(sizes.reduce((a, b) => a + b, 0))})</span>
 }
 
-function Preview({ entry, options, large, onRemove }: { entry: Entry; options: Options; large: boolean; onRemove?: () => void }) {
+function Preview({ entry, options, large, onRemove, onPlaylist }: { entry: Exclude<Entry, { state: 'playlist' }>; options: Options; large: boolean; onRemove?: () => void; onPlaylist: (url: string) => void }) {
   if (entry.state === 'error')
     return (
       <div className="flex items-start gap-2 self-start rounded-xl bg-sheet p-4 max-sm:col-span-2">
@@ -227,7 +264,7 @@ function Preview({ entry, options, large, onRemove }: { entry: Entry; options: O
     )
   if (entry.state === 'loading')
     return (
-      <Cassette title="Buscando el vídeo…" kind="blank" spinning large={large}>
+      <Cassette title="Leyendo el enlace…" kind="blank" spinning large={large}>
         <span className="grid size-full place-items-center text-muted">
           <Spinner className="size-8" />
         </span>
@@ -245,12 +282,22 @@ function Preview({ entry, options, large, onRemove }: { entry: Entry; options: O
           <IconButton icon="close" label={`Quitar «${video.title}»`} onClick={onRemove} />
         </div>
       )}
+      {video.playlist_url && (
+        <Button className="mt-2 w-full whitespace-normal" onClick={() => onPlaylist(video.playlist_url!)}>
+          <Icon name="queue" />
+          Ver la playlist entera
+        </Button>
+      )}
     </div>
   )
 }
 
-function FormatPicker({ videos, options, onChange }: { videos: Video[]; options: Options; onChange: (next: Partial<Options>) => void }) {
-  const single = videos.length === 1 ? videos[0] : null
+// En una playlist no se consulta cada vídeo, así que se ofrecen las calidades habituales.
+const COMMON = [2160, 1440, 1080, 720, 480]
+
+/** `mixed`: hay alguna playlist, cuyos formatos no se conocen de antemano. */
+function FormatPicker({ videos, mixed, options, onChange }: { videos: Video[]; mixed: boolean; options: Options; onChange: (next: Partial<Options>) => void }) {
+  const single = videos.length === 1 && !mixed ? videos[0] : null
   const all = [...new Set(videos.flatMap((v) => v.video[options.container].map((r) => r.quality)))].sort((a, b) => b - a)
   const top = all[0]
   const visible = all.filter((q, index) => q >= 480 || index === 0 || top <= 480)
@@ -260,7 +307,8 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
     const size = single && sizeOf(single, { ...options, ...next })
     return typeof size === 'number' ? bytes(size) : undefined
   }
-  const qualities: Choice<string>[] = visible.map((q, index) => {
+  const common: Choice<string>[] = [{ value: 'max', label: 'Máxima' }, ...COMMON.map((q) => ({ value: String(q), label: `${q}p` }))]
+  const qualities: Choice<string>[] = mixed ? common : visible.map((q, index) => {
     const row = single?.video[options.container].find((r) => r.quality === q)
     return {
       value: index ? String(q) : 'max',
@@ -278,7 +326,7 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
       ['wav', 'WAV', undefined],
     ] as const
   ).map(([value, label, note]) => ({ value, label, detail: note, size: detail({ audio_format: value }) }))
-  const modern = options.kind === 'video' && options.container === 'mp4' && videos.map((v) => resolve(v, options)?.codec).find((c) => c && c !== 'h264')
+  const modern = !mixed && options.kind === 'video' && options.container === 'mp4' && videos.map((v) => resolve(v, options)?.codec).find((c) => c && c !== 'h264')
 
   return (
     <>
@@ -295,7 +343,7 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
 
       {options.kind === 'video' &&
         (qualities.length ? (
-          <OptionGrid legend="Calidad" value={String(wanted)} onChange={(q) => onChange({ quality: q === 'max' ? 'max' : Number(q) })} options={qualities} />
+          <OptionGrid legend="Calidad" value={String(mixed ? options.quality : wanted)} onChange={(q) => onChange({ quality: q === 'max' ? 'max' : Number(q) })} options={qualities} />
         ) : (
           <Note tone="warn">Este vídeo no está disponible en {options.container.toUpperCase()}. Elige otro tipo de archivo en «Más opciones».</Note>
         ))}
@@ -303,6 +351,13 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
         <Note tone="warn">Alguno de los vídeos no está disponible en {options.container.toUpperCase()}. Elige otro tipo de archivo en «Más opciones».</Note>
       )}
       {modern && <Note>En esta calidad YouTube usa {codecs[modern] ?? modern}. Se guarda sin recodificar, pero algún dispositivo antiguo puede no reproducirlo.</Note>}
+
+      {mixed && options.kind === 'video' && (
+        <Note>
+          Si un vídeo no llega a esa calidad, se descarga en la mejor que tenga.
+          {options.container === 'mp4' && (options.quality === 'max' || options.quality > 1080) && ' Por encima de 1080p YouTube usa AV1 o VP9, que algún dispositivo antiguo puede no reproducir.'}
+        </Note>
+      )}
 
       {options.kind === 'audio' &&
         (available(videos, options) ? (
@@ -348,7 +403,7 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
                 options={([128, 192, 320] as const).map((value) => ({ value, label: `${value} kbps` }))}
               />
             )}
-            <SubtitlePicker videos={videos} options={options} onChange={onChange} />
+            <SubtitlePicker videos={videos} mixed={mixed} options={options} onChange={onChange} />
           </div>
         </details>
       )}
@@ -356,8 +411,11 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
   )
 }
 
-function SubtitlePicker({ videos, options, onChange }: { videos: Video[]; options: Options; onChange: (next: Partial<Options>) => void }) {
+const COMMON_LANGS = ['es', 'en', 'ca', 'eu', 'gl', 'fr', 'de', 'it', 'pt', 'ja']
+
+function SubtitlePicker({ videos, mixed, options, onChange }: { videos: Video[]; mixed: boolean; options: Options; onChange: (next: Partial<Options>) => void }) {
   const tracks = new Map<string, Video['subtitles'][number]>()
+  if (mixed) for (const code of COMMON_LANGS) tracks.set(code, { code, name: language(code), auto: false })
   for (const track of videos.flatMap((v) => v.subtitles)) {
     const known = tracks.get(track.code)
     if (!known || (known.auto && !track.auto)) tracks.set(track.code, { ...track, name: language(track.code, track.name) })
@@ -401,6 +459,7 @@ function SubtitlePicker({ videos, options, onChange }: { videos: Video[]; option
               </li>
             ))}
           </ul>
+          {mixed && <Note>Se añaden en los vídeos que los tengan, aunque sean automáticos.</Note>}
           {options.kind === 'video' ? (
             <Segmented
               legend="Cómo guardarlos"

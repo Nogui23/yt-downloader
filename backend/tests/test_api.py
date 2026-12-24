@@ -60,7 +60,7 @@ def test_every_private_route_needs_session(client):
 
     for route in private.routes:
         for method in route.methods:
-            path = route.path.replace("{index}", "0").replace("{job_id}", "x").replace("{media_id}", "x")
+            path = route.path.replace("{index}", "0").replace("{job_id}", "x").replace("{media_id}", "x").replace("{group_id}", "x")
             assert client.request(method, path).status_code == 401, path
 
 
@@ -86,7 +86,7 @@ def test_download_queue(logged):
 
 
 def test_inspect_uses_cache_and_reports_errors(logged, monkeypatch):
-    outputs = [json.dumps({"error": "El vídeo es privado."}), json.dumps({"video": {"id": ID, "title": "Zoo"}}), "roto"]
+    outputs = [json.dumps({"error": "El vídeo es privado."}), json.dumps({"result": {"id": ID, "title": "Zoo"}}), "roto"]
     calls = []
 
     class Done:
@@ -102,7 +102,9 @@ def test_inspect_uses_cache_and_reports_errors(logged, monkeypatch):
     monkeypatch.setattr(inspect.subprocess, "run", fake)
     assert logged.post("/api/inspect", json={"url": URL}).json() == {"detail": "El vídeo es privado."}
     assert logged.post("/api/inspect", json={"url": URL}).json()["title"] == "Zoo"
-    assert logged.post("/api/inspect", json={"url": URL}).json()["title"] == "Zoo"
+    again = logged.post("/api/inspect", json={"url": f"{URL}?list=PL1234567890"}).json()
+    assert again["type"] == "video" and again["playlist_url"].endswith("list=PL1234567890")
+    assert logged.post("/api/inspect", json={"url": f"{URL}?list=RD{ID}"}).json()["playlist_url"] is None
     assert len(calls) == 2 and json.loads(calls[0])["url"] == f"https://www.youtube.com/watch?v={ID}"
     assert logged.post("/api/inspect", json={"url": "https://youtu.be/aaaaaaaaaaa"}).status_code == 500
 

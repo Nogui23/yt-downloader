@@ -2,11 +2,13 @@
 
 Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador, pensada para uso personal en una red local.
 
-> **Estado: fase 1 de 5.** Descarga vídeos y Shorts de principio a fin. Todavía no están las playlists (fase 2), la biblioteca (fase 3), el editor (fase 4) ni la instalación en Proxmox (fase 5).
+> **Estado: fase 2 de 5.** Descarga vídeos, Shorts y playlists de principio a fin. Todavía no están la biblioteca (fase 3), el editor (fase 4) ni la instalación en Proxmox (fase 5).
 
 ## Qué hace ahora
 
 - Vista previa con miniatura, canal, duración y calidades reales con su tamaño estimado. Admite varios enlaces a la vez.
+- Playlists: se eligen los vídeos uno a uno, todos o por rango, con un formato común. Cada una va a su carpeta, con los archivos numerados según su posición. Un vídeo privado o con error no detiene al resto.
+- Guardar una playlist en tu ordenador como un solo ZIP, que se genera al vuelo sin ocupar memoria ni disco en el servidor.
 - Vídeo en MP4, MKV o WebM, sin recodificar. Audio en MP3, M4A, Opus, FLAC o WAV. También solo la miniatura.
 - Capítulos, metadatos y miniatura incrustados cuando el formato lo permite; subtítulos incrustados o en `.srt`.
 - Cola persistente con progreso en directo, cancelar, reintentar y límite de descargas simultáneas. Tras un reinicio continúa donde estaba.
@@ -61,9 +63,18 @@ cd backend
 
 Para la aplicación y copia las carpetas de datos y de medios. La de datos contiene el hash de la contraseña y, si las has subido, tus cookies: guárdala en un sitio privado.
 
+## Playlists: detalles útiles
+
+- El número de cada archivo es el que tiene en la playlist. Si más adelante descargas los vídeos que faltan, irán a la misma carpeta.
+- Se muestran como máximo los 1000 primeros vídeos.
+- Un enlace a un vídeo abierto desde una playlist se trata como un vídeo suelto; el botón «Ver la playlist entera» carga el resto.
+- Las mezclas automáticas de YouTube no se pueden listar. Las playlists privadas, como «Ver más tarde», necesitan tus cookies.
+- «Reintentar» en una playlist repite solo lo que falló o se canceló.
+
 ## Problemas frecuentes
 
 - **«YouTube pide comprobar que no eres un robot».** Espera un rato. Si sigue, sube un `cookies.txt` en Ajustes. Usar cookies puede acarrear restricciones en la cuenta.
+- **Falla casi toda una playlist larga.** YouTube limita las peticiones cuando se descargan cientos de vídeos seguidos. Espera un rato y pulsa «Reintentar»; bajar las descargas simultáneas a 1 en Ajustes también ayuda.
 - **Faltan calidades o hay errores 403.** Suele arreglarse actualizando yt-dlp: `.venv\Scripts\python -m pip install -U "yt-dlp[default,deno]"`. No hace falta reiniciar.
 - **Un vídeo en 1440p o 4K no se ve en un dispositivo antiguo.** En esas calidades YouTube usa AV1 o VP9. Descárgalo en 1080p, que suele venir en H.264.
 - **He olvidado la contraseña.** Desde `backend`: `..\.venv\Scripts\python -m app.cli reset-password`.

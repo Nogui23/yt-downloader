@@ -58,6 +58,7 @@
 /* Plástico y papel fijan sus propios colores de texto en cualquier tema. */
 .paper {
   color-scheme: light;
+  --sheet: #ffffff;
   background: #ffffff;
   color: var(--ink);
 }

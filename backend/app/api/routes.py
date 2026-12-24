@@ -3,22 +3,24 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import time
 from importlib import metadata
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..core import auth, db, settings
+from ..core import auth, db, settings, zipstream
 from ..core.config import get_config
 from ..core.errors import AppError
 from ..core.files import media_path
 from ..downloads import cookies, inspect, urls
 from ..downloads.formats import DownloadOptions
-from ..worker import jobs
+from ..worker import groups, jobs
 
 public = APIRouter(prefix="/api")
 private = APIRouter(prefix="/api", dependencies=[Depends(auth.require_session)])
@@ -100,35 +102,68 @@ class InspectBody(BaseModel):
     url: str = Field(max_length=2048)
 
 
+class PlaylistVideo(BaseModel):
+    position: int = Field(ge=1)
+    id: str = Field(max_length=20)
+
+
+class PlaylistBody(BaseModel):
+    url: str = Field(max_length=2048)
+    videos: list[PlaylistVideo] = Field(min_length=1, max_length=1000)
+
+
 class DownloadBody(BaseModel):
-    urls: list[Annotated[str, Field(max_length=2048)]] = Field(min_length=1, max_length=100)
+    urls: list[Annotated[str, Field(max_length=2048)]] = Field(default=[], max_length=100)
+    playlists: list[PlaylistBody] = Field(default=[], max_length=20)
     options: DownloadOptions
-
-
-def _video_target(url: str) -> urls.Target:
-    target = urls.parse(url)
-    if target.kind == "playlist":
-        raise AppError("Esta versión todavía no descarga playlists completas. Pega el enlace de un vídeo.")
-    return target
 
 
 @private.post("/inspect")
 def inspect_url(body: InspectBody) -> dict[str, Any]:
-    return inspect.inspect_video(_video_target(body.url))
+    target = urls.parse(body.url)
+    result = {"type": target.kind, **inspect.inspect(target)}
+    if target.kind == "video":
+        # El vídeo se abrió desde una playlist: se ofrece, pero no se da por hecho que se quiera entera.
+        # Las mezclas (RD…) se generan sobre la marcha y YouTube no deja listarlas.
+        listable = target.playlist_id and not target.playlist_id.startswith("RD")
+        result["playlist_url"] = urls.Target("playlist", target.playlist_id).url if listable else None
+    return result
+
+
+def _chosen(body: PlaylistBody) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    target = urls.parse(body.url)
+    if target.kind != "playlist":
+        raise AppError("Ese enlace no lleva a una playlist.")
+    playlist = inspect.inspect(target, inspect.KEEP_SECONDS)
+    known = {(v["position"], v["id"]): v for v in playlist["videos"] if not v["unavailable"]}
+    wanted = {(v.position, v.id) for v in body.videos}
+    if not wanted <= known.keys():
+        raise AppError("La playlist ha cambiado desde que la abriste. Vuelve a pegar el enlace.", 409)
+    return playlist, [known[key] for key in sorted(wanted)]
 
 
 @private.post("/downloads", status_code=201)
 def download(body: DownloadBody) -> dict[str, list[str]]:
-    targets = list(dict.fromkeys(_video_target(url).url for url in body.urls))
-    ids = []
-    for url in targets:
-        video_id = url.rsplit("=", 1)[1]
-        info = inspect.cached(video_id) or {
-            "title": f"Vídeo {video_id}",
-            "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
-        }
-        ids.append(jobs.create("download", url, body.options.model_dump(), info))
-    return {"ids": ids}
+    targets = list(dict.fromkeys(urls.parse(url) for url in body.urls))
+    if any(target.kind == "playlist" for target in targets):
+        raise AppError("Elige primero qué vídeos de la playlist quieres descargar.")
+    # Se comprueba todo antes de crear nada: o entra el pedido entero o no entra.
+    playlists = [_chosen(playlist) for playlist in body.playlists]
+    if not targets and not playlists:
+        raise AppError("No has elegido nada que descargar.")
+    options = body.options.model_dump()
+    videos = {target.id: target.url for target in targets}
+    ids, group_ids, now = [], [], time.time()
+    with db.transaction() as conn:
+        for index, (video_id, url) in enumerate(videos.items()):
+            info = inspect.cached("video", video_id) or {
+                "title": f"Vídeo {video_id}",
+                "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            }
+            ids.append(jobs.insert(conn, "download", url, options, info, now + index * groups.STEP))
+        for playlist, chosen in playlists:
+            group_ids.append(groups.create(conn, playlist, chosen, options))
+    return {"ids": ids, "groups": group_ids}
 
 
 # --- Cola -----------------------------------------------------------------------------------
@@ -159,17 +194,43 @@ def delete_job(job_id: str) -> None:
     jobs.remove(job_id)
 
 
+@private.post("/groups/{group_id}/cancel", status_code=204)
+def cancel_group(group_id: str) -> None:
+    groups.cancel(group_id)
+
+
+@private.post("/groups/{group_id}/retry", status_code=204)
+def retry_group(group_id: str) -> None:
+    groups.retry(group_id)
+
+
+@private.delete("/groups/{group_id}", status_code=204)
+def delete_group(group_id: str) -> None:
+    groups.remove(group_id)
+
+
+@private.get("/groups/{group_id}/zip")
+def save_group(group_id: str) -> StreamingResponse:
+    folder = groups.get(group_id)["folder"]
+    entries = zipstream.entries([(media_path(path), path) for path in groups.files(group_id)])
+    if not entries:
+        raise AppError("Todavía no hay ningún archivo de esta playlist en el disco.", 404)
+    headers = {
+        "Content-Disposition": f"attachment; filename*=utf-8''{quote(folder + '.zip', safe='')}",
+        "Content-Length": str(zipstream.total_size(entries)),
+    }
+    return StreamingResponse(zipstream.stream(entries), media_type="application/zip", headers=headers)
+
+
 async def job_events(request: Request):
     """Primero todos los trabajos; después, solo lo que cambia."""
     seen: dict[str, float] = {}
     first, idle = True, 0
     while True:
-        rows = await run_in_threadpool(jobs.list_all)
-        current = {row["id"]: row["updated_at"] for row in rows}
-        changed = [row for row in rows if seen.get(row["id"]) != row["updated_at"]]
+        changed, current = await run_in_threadpool(jobs.changed_since, seen)
         removed = [job_id for job_id in seen if job_id not in current]
         if first:
-            yield f"event: snapshot\ndata: {json.dumps(rows)}\n\n"
+            yield f"event: snapshot\ndata: {json.dumps(changed)}\n\n"
         elif changed or removed:
             yield f"event: update\ndata: {json.dumps({'changed': changed, 'removed': removed})}\n\n"
         else:
@@ -262,11 +323,13 @@ def cookies_status() -> dict[str, bool]:
 async def upload_cookies(file: Annotated[UploadFile, File()]) -> None:
     raw = await file.read(cookies.MAX_BYTES + 1)
     await run_in_threadpool(cookies.save, raw)
+    inspect.forget()
 
 
 @private.delete("/settings/cookies", status_code=204)
 def delete_cookies() -> None:
     cookies.delete()
+    inspect.forget()
 
 
 @private.get("/system")
