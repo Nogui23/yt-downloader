@@ -106,3 +106,33 @@ def test_progress_joins_streams():
     progress.last = time.monotonic() - 1
     progress.download_hook({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 100})
     assert jobs.get(job_id)["progress"] == 0.95
+
+
+def test_remaining_time_does_not_jump():
+    progress = Progress("x", [1000])
+    etas = [progress.compute({"downloaded_bytes": 500, "total_bytes": 1000, "speed": s})["eta"] for s in (50, 5, 50)]
+    assert etas[0] == 10 and max(etas) < 14
+
+
+def test_processing_has_progress(env):
+    """Unir y convertir también enseñan cuánto llevan, y sin retroceder."""
+    job_id = add()
+    jobs.claim()
+    progress = Progress(job_id, [600, 400], env.tmp_dir, passes=2, converted=2000)
+    progress.finished = 1000
+    (env.tmp_dir / "media.webm").write_bytes(b"x" * 1000)
+    progress.stage = "converting"
+    (env.tmp_dir / "media.mp3").write_bytes(b"x" * 500)
+    assert progress.processed() == 0.25
+    progress.postprocessor_hook({"status": "started", "postprocessor": "Merger"})
+    (env.tmp_dir / "media.temp.mp4").write_bytes(b"x" * 500)
+    assert progress.processed() == 0.25
+    deadline = time.monotonic() + 5
+    while not jobs.get(job_id)["progress"] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    job = jobs.get(job_id)
+    assert (job["stage"], job["progress"]) == ("processing", 0.25) and job["eta"] > 0
+    progress.postprocessor_hook({"status": "finished", "postprocessor": "Merger"})
+    assert progress.processed() == 0.75
+    progress.close()
+    assert not progress.watcher.is_alive()

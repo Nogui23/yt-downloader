@@ -89,7 +89,7 @@ export interface Job {
   id: string
   kind: string
   status: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
-  stage: 'preparing' | 'downloading' | 'converting' | 'processing' | 'saving' | 'canceling' | null
+  stage: 'preparing' | 'waiting' | 'downloading' | 'converting' | 'processing' | 'saving' | 'canceling' | null
   url: string
   options: Options
   title: string
@@ -108,6 +108,7 @@ export interface Job {
   position: number | null
   file: { name: string; size: number; sidecars: string[]; /** Segundos que dura en el servidor. */ lasts: number | null } | null
   created_at: number
+  updated_at: number
   finished_at: number | null
 }
 

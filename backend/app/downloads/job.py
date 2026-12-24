@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -25,15 +26,28 @@ from .ytdlp import EMBEDS_THUMBNAIL, Logger, base_options, download_options, emb
 log = logging.getLogger("download")
 
 
-class Progress:
-    """Une el progreso de las pistas de vídeo y audio en un solo porcentaje."""
+# Pasos de ffmpeg que reescriben el archivo entero, y por tanto tardan.
+HEAVY = {"Merger", "ExtractAudio", "EmbedSubtitle", "Metadata", "EmbedThumbnail"}
 
-    def __init__(self, job_id: str, expected: list[int | None]):
+
+class Progress:
+    """Une el progreso de las pistas de vídeo y audio en un solo porcentaje, y después el de ffmpeg."""
+
+    def __init__(self, job_id: str, expected: list[int | None], workdir: Path | None = None, passes: int = 1, converted: int | None = None):
         self.job_id = job_id
         self.expected = expected
         self.finished = 0
         self.stream = 0
         self.last = 0.0
+        self.speed: float | None = None
+        self.workdir = workdir
+        self.passes = max(passes, 1)  # Sin contar la conversión, que lleva su propio porcentaje.
+        self.converted = converted  # Tamaño previsto del audio convertido.
+        self.passed = 0
+        self.stage = ""
+        self.started = 0.0
+        self.stop = threading.Event()
+        self.watcher: threading.Thread | None = None
 
     def compute(self, event: dict[str, Any]) -> dict[str, Any]:
         done = event.get("downloaded_bytes") or 0
@@ -43,14 +57,16 @@ class Progress:
         rest = self.expected[self.stream + 1 :]
         total = self.finished + current + sum(r or 0 for r in rest) if current else None
         downloaded = self.finished + done
-        speed = event.get("speed")
+        if speed := event.get("speed"):
+            # La velocidad instantánea da saltos; suavizada, el tiempo restante no baila.
+            self.speed = speed if self.speed is None else 0.8 * self.speed + 0.2 * speed
         return {
             "stage": "downloading",
             "downloaded": int(downloaded),
             "total": int(total) if total else None,
             "progress": min(downloaded / total, 1) if total else None,
-            "speed": speed,
-            "eta": max(total - downloaded, 0) / speed if total and speed else None,
+            "speed": self.speed,
+            "eta": max(total - downloaded, 0) / self.speed if total and self.speed else None,
         }
 
     def download_hook(self, event: dict[str, Any]) -> None:
@@ -66,9 +82,50 @@ class Progress:
         jobs.update_running(self.job_id, **fields)
 
     def postprocessor_hook(self, event: dict[str, Any]) -> None:
-        if event["status"] == "started" and event["postprocessor"] != "ThumbnailsConvertor":
-            stage = "converting" if event["postprocessor"] == "ExtractAudio" else "processing"
-            jobs.update_running(self.job_id, stage=stage, speed=None, eta=None)
+        name = event["postprocessor"]
+        if name not in HEAVY:
+            return
+        stage = "converting" if name == "ExtractAudio" else "processing"
+        if event["status"] == "started":
+            if stage != self.stage:
+                self.stage, self.started = stage, time.monotonic()
+                jobs.update_running(self.job_id, stage=stage, progress=0, speed=None, eta=None)
+            if self.workdir and self.watcher is None:
+                self.watcher = threading.Thread(target=self._watch, daemon=True)
+                self.watcher.start()
+        elif event["status"] == "finished" and stage == "processing":
+            self.passed += 1
+
+    def processed(self) -> float:
+        """Parte hecha del paso actual, según lo que ya ha escrito ffmpeg."""
+        assert self.workdir
+        converting = self.stage == "converting"
+        expected = self.converted if converting and self.converted else self.finished
+        written = 0
+        for path in self.workdir.glob("media*.*" if converting else "media.temp.*"):
+            # Al convertir, la pista original también está en la carpeta: solo cuenta lo empezado después.
+            if converting and path.suffix not in (".mp3", ".flac", ".wav") and ".temp." not in path.name:
+                continue
+            try:
+                written = max(written, path.stat().st_size)
+            except OSError:
+                pass  # ffmpeg acaba de terminar y yt-dlp lo ha renombrado.
+        part = min(written / expected, 1) if expected else 0
+        return min(part if converting else (self.passed + part) / self.passes, 0.99)
+
+    def _watch(self) -> None:
+        shown, stage = 0.0, self.stage
+        while not self.stop.wait(0.5):
+            if stage != self.stage:
+                shown, stage = 0.0, self.stage
+            shown = max(shown, self.processed())  # Nunca hacia atrás.
+            elapsed = time.monotonic() - self.started
+            jobs.update_running(self.job_id, progress=shown, eta=elapsed / shown - elapsed if shown > 0.05 else None)
+
+    def close(self) -> None:
+        self.stop.set()
+        if self.watcher:
+            self.watcher.join()
 
 
 def workdir_for(job_id: str) -> Path:
@@ -90,12 +147,15 @@ def fetch(job_id: str, url: str, options: DownloadOptions, workdir: Path) -> tup
         info = ydl.extract_info(url, download=False)
         check_live(info)
         expected: list[int | None] = []
+        wait = 0.0
         if options.kind != "thumbnail":
             formats, duration = info.get("formats") or [], info.get("duration")
             picked = pick(formats, options)
             if not picked:
                 raise AppError("Este vídeo no está disponible en el formato elegido. Prueba con otro.")
             expected = [f.get("filesize") or f.get("filesize_approx") for f in picked]
+            # YouTube obliga a dejar pasar unos segundos antes de empezar; yt-dlp los espera en silencio.
+            wait = max(f.get("available_at") or 0 for f in picked) - time.time()
             size = max(sum(e or 0 for e in expected), estimate(formats, options, duration) or 0)
             ensure_free_space(size, int(settings.load().min_free_gb * 1e9))
         jobs.update_running(
@@ -103,13 +163,28 @@ def fetch(job_id: str, url: str, options: DownloadOptions, workdir: Path) -> tup
             title=info.get("title") or info["id"],
             channel=info.get("channel") or info.get("uploader"),
             duration=info.get("duration"),
-            stage="downloading",
+            stage="waiting" if wait > 1 else "downloading",
+            eta=wait if wait > 1 else None,
+            progress=0,
+            downloaded=0,
+            total=sum(e or 0 for e in expected) or None,
         )
-        progress = Progress(job_id, expected)
+        steps = {pp["key"].removeprefix("FFmpeg") for pp in params["postprocessors"]} & (HEAVY - {"ExtractAudio"})
+        recoded = options.kind == "audio" and options.audio_format in ("mp3", "flac", "wav")
+        progress = Progress(
+            job_id,
+            expected,
+            workdir,
+            passes=len(steps) + (len(expected) > 1),
+            converted=estimate(info.get("formats") or [], options, info.get("duration")) if recoded else None,
+        )
         ydl.add_progress_hook(progress.download_hook)
         ydl.add_postprocessor_hook(progress.postprocessor_hook)
         # Reutiliza los metadatos ya obtenidos para no consultar YouTube dos veces.
-        info = ydl.process_ie_result(info, download=True)
+        try:
+            info = ydl.process_ie_result(info, download=True)
+        finally:
+            progress.close()
         warning = None
         if options.subtitles:
             missing = [c for c in options.subtitles.langs if c not in (info.get("requested_subtitles") or {})]

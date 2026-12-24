@@ -15,6 +15,7 @@ Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador
 - Capítulos, metadatos y miniatura incrustados cuando el formato lo permite; subtítulos incrustados o en `.srt`.
 - Cola persistente con progreso en directo, cancelar, reintentar y límite de descargas simultáneas. Tras un reinicio continúa donde estaba.
 - Las descargas son de paso: se borran solas a los 15 minutos. Guárdalas antes en tu dispositivo.
+- Se pueden ver y oír en la propia aplicación.
 - `cookies.txt` opcional.
 
 ## Ponerlo en marcha en Windows (desarrollo)
@@ -70,7 +71,8 @@ Solo merece la pena copiar la carpeta de datos, con la aplicación parada: conti
 - A los 15 minutos de terminar. En una playlist, a los 15 minutos de que termine el último vídeo.
 - Si en ese momento te estás guardando el archivo, el borrado espera a que acabe.
 - En la cola queda la entrada «Caducado» durante un día, con un botón para volver a descargarlo.
-- Quitar algo de la lista no adelanta el borrado.
+- Mientras lo ves en el reproductor de la aplicación tampoco se borra.
+- Para borrarlo antes, usa la papelera de la cola.
 
 ## Playlists: detalles útiles
 

@@ -86,14 +86,14 @@ def retry(group_id: str) -> None:
 
 
 def remove(group_id: str) -> None:
-    """La quita de la lista. El grupo se conserva: recuerda la carpeta y qué archivos son suyos."""
+    """La quita de la lista y borra sus archivos. El grupo se conserva: recuerda la carpeta."""
     get(group_id)
-    with db.transaction() as conn:
+    with db.connect() as conn:
         if conn.execute(
             "SELECT 1 FROM jobs WHERE group_id = ? AND status IN ('queued', 'running') LIMIT 1", (group_id,)
         ).fetchone():
-            raise AppError("Cancela la playlist antes de quitarla de la lista.", 409)
-        conn.execute("DELETE FROM jobs WHERE group_id = ?", (group_id,))
+            raise AppError("Cancela la playlist antes de borrarla.", 409)
+    jobs.discard("group_id = ?", (group_id,))
 
 
 def media(group_id: str) -> list[sqlite3.Row]:

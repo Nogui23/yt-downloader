@@ -10,6 +10,7 @@ const paths = {
   chevron: 'm7 10 5 5 5-5',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1-1',
   film: 'M4 5h16v14H4zM8 5v14m8-14v14M4 9.7h4m-4 4.6h4m8-4.6h4m-4 4.6h4',
+  play: 'M8 5.5v13l10.5-6.5z',
   plus: 'M12 5v14M5 12h14',
   trash: 'M5 7h14M10 7V4.5h4V7m-7 0 1 13h8l1-13',
 } as const

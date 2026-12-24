@@ -5,7 +5,7 @@ import { Reels } from './Cassette'
 import { Expiry } from './Expiry'
 import { Icon } from './icons'
 import { JobSpine, position } from './Job'
-import { Button, buttonClass, IconButton, useAction } from './ui'
+import { Button, buttonClass, Confirm, IconButton, useAction } from './ui'
 
 export type Item = { id: string; job: Job; jobs?: undefined } | { id: string; jobs: Job[]; job?: undefined }
 
@@ -46,6 +46,8 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
   const progress = jobs.reduce((sum, job) => sum + position(job), 0) / jobs.length
   const act = (action: string, method = 'POST') => () => void run(() => api(`/groups/${group.id}${action}`, method))
   const problems = [failed && `${failed} con error`, canceled && `${canceled} ${canceled === 1 ? 'cancelado' : 'cancelados'}`].filter(Boolean).join(', ')
+  const [confirming, setConfirming] = useState(false)
+  const remove = act('', 'DELETE')
   const listId = `playlist-${group.id}`
 
   return (
@@ -73,7 +75,11 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
         <span className="narrow min-w-16 flex-1 font-bold tabular-nums">{active ? `${Math.floor(progress * 100)} %` : saved.length ? bytes(size) : expired ? 'Caducada' : ''}</span>
         {!active && (
           <div className="sm:order-last">
-            <IconButton icon="close" label="Quitar playlist de la lista" onClick={act('', 'DELETE')} />
+            {saved.length ? (
+              <IconButton icon="trash" label={`Borrar la playlist «${group.title}»`} onClick={() => setConfirming(true)} />
+            ) : (
+              <IconButton icon="close" label="Quitar playlist de la lista" onClick={remove} />
+            )}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:*:flex-auto">
@@ -96,6 +102,21 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
           </Button>
         </div>
       </div>
+      {confirming && (
+        <Confirm
+          title="¿Borrar la playlist?"
+          action="Borrar"
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            remove()
+          }}
+        >
+          <p className="text-muted">
+            {saved.length === 1 ? 'Se borrará 1 archivo' : `Se borrarán ${saved.length} archivos`} del servidor. Lo que ya hayas guardado en tu dispositivo no se toca.
+          </p>
+        </Confirm>
+      )}
       <ul id={listId} hidden={!open} className="mt-2 border-t border-line pt-1">
         {open && jobs.map((job) => <JobSpine key={job.id} job={job} inside />)}
       </ul>

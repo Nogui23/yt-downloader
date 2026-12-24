@@ -1,11 +1,13 @@
 import asyncio
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from app.api import routes
 from app.core import db
+from app.downloads.formats import DownloadOptions
 from app.worker import cleanup, groups, jobs
 
 KEEP = 15 * 60
@@ -158,3 +160,65 @@ def test_finished_jobs_are_forgotten_next_day(env):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def test_removing_deletes_the_files(client, env):
+    group = new_group()
+    media(env, "a.mp4", 0, sidecars=["a.es.srt"])
+    media(env, "Lista/01.mp4", 0, group=group)
+    media(env, "otro.mp4", 0)
+    single, running = job("done", 0, "a.mp4"), job("running")
+    job("done", 0, "Lista_01.mp4", group), job("done", 0, "otro.mp4")
+    assert client.delete(f"/api/jobs/{running}").status_code == 409
+    assert client.delete(f"/api/jobs/{single}").status_code == 204
+    assert left(env) == ["Lista", "Lista/01.mp4", "otro.mp4"] and not (env.thumbs_dir / "a.mp4.jpg").exists()
+    assert client.delete(f"/api/groups/{group}").status_code == 204
+    assert left(env) == ["otro.mp4"]
+    assert client.delete("/api/jobs/finished").status_code == 204
+    assert left(env) == [] and [j["id"] for j in jobs.list_all()] == [running]
+
+
+def test_file_in_use_stays_in_the_list(client, env, monkeypatch):
+    media(env, "a.mp4", 0)
+    media(env, "b.mp4", 0)
+    kept = job("done", 0, "a.mp4")
+    job("done", 0, "b.mp4")
+    real = type(env.media_dir).unlink
+
+    def unlink(self, *args, **kwargs):
+        if self.name == "a.mp4":
+            raise PermissionError(13, "en uso")
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(env.media_dir), "unlink", unlink)
+    clock = iter([0, 1, 9])  # Se intenta otra vez antes de darse por vencido.
+    monkeypatch.setattr(jobs, "time", SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None, time=time.time))
+    answer = client.delete("/api/jobs/finished")
+    assert answer.status_code == 409 and "usando" in answer.json()["detail"]
+    assert left(env) == ["a.mp4"] and [(j["id"], j["file"]["size"]) for j in jobs.list_all()] == [(kept, 1)]
+
+
+def test_play_in_the_browser(client, env):
+    media(env, "a.mp4", 10 * KEEP)
+    assert client.post("/api/media/a.mp4/hold").status_code == 204
+    cleanup.run()
+    answer = client.get("/api/media/a.mp4/play", headers={"Range": "bytes=0-0"})
+    assert answer.status_code == 206 and answer.headers["content-type"] == "video/mp4"
+    assert answer.headers["content-disposition"].startswith("inline")
+    assert client.post("/api/media/nada/hold").status_code == 404
+
+
+def test_files_without_entry_return_to_the_list(env):
+    """Antes, quitar algo de la lista dejaba el archivo suelto."""
+    media(env, "suelto.mp4", 0)
+    media(env, "en lista.mp4", 0)
+    job("done", 0, "en lista.mp4")
+    with db.connect() as conn:
+        conn.execute("UPDATE media SET source_url = 'https://www.youtube.com/watch?v=x', width = 1080, height = 1920, container = 'mp4'")
+        conn.execute(f"PRAGMA user_version = {len(db.MIGRATIONS) - 1}")
+    db.migrate()
+    found = {j["media_id"]: j for j in jobs.list_all()}
+    assert len(found) == 2 and found["suelto.mp4"]["options"]["quality"] == 1080
+    DownloadOptions(**found["suelto.mp4"]["options"])
+    jobs.remove(found["suelto.mp4"]["id"])
+    assert left(env) == ["en lista.mp4"]

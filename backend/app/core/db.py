@@ -98,6 +98,20 @@ MIGRATIONS = [
     ALTER TABLE media ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE media ADD COLUMN in_use_until REAL NOT NULL DEFAULT 0;
     """,
+    # Quitar algo de la lista dejaba su archivo suelto, sin forma de verlo ni de borrarlo: vuelve a la lista.
+    """
+    INSERT INTO jobs(id, kind, status, url, options, title, channel, duration, progress, media_id,
+                     created_at, updated_at, finished_at)
+    SELECT lower(hex(randomblob(16))), 'download', 'done', source_url,
+           json_object(
+               'kind', CASE kind WHEN 'image' THEN 'thumbnail' ELSE kind END,
+               'container', CASE WHEN kind = 'video' AND container IN ('mp4', 'mkv', 'webm') THEN container ELSE 'mp4' END,
+               'quality', COALESCE(MIN(4320, MAX(144, MIN(width, height), MAX(width, height) * 9 / 16)), 'max'),
+               'audio_format', CASE WHEN container IN ('mp3', 'm4a', 'opus', 'flac', 'wav') THEN container ELSE 'mp3' END,
+               'bitrate', 192, 'subtitles', NULL),
+           title, channel, duration, 1, id, created_at, created_at, created_at
+    FROM media WHERE source_url IS NOT NULL AND id NOT IN (SELECT media_id FROM jobs WHERE media_id IS NOT NULL);
+    """,
 ]
 
 

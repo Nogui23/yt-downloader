@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Job } from './api'
 
 /** Copia local de la cola, alimentada por SSE. */
@@ -48,6 +48,18 @@ export function connectJobs() {
     source = null
     state = { jobs: null, connected: true, offset: 0, keep: 900 }
   }
+}
+
+/** Hora del servidor en segundos, que avanza mientras haga falta. */
+export function useServerTime(every: number, active: boolean): number {
+  const { offset } = useJobs()
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => tick((n) => n + 1), every)
+    return () => clearInterval(timer)
+  }, [every, active])
+  return (Date.now() + offset) / 1000
 }
 
 export function useJobs() {

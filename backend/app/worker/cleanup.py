@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import time
 
 from ..core import db
@@ -22,32 +23,35 @@ _EXPIRED = """
 
 
 def hold(media_ids: list[str]) -> None:
-    """Aplaza el borrado mientras alguien se está guardando el archivo."""
+    """Aplaza el borrado mientras alguien está guardando o viendo el archivo."""
     until = time.time() + HOLD_SECONDS
     with db.transaction() as conn:
         conn.executemany("UPDATE media SET in_use_until = ? WHERE id = ?", [(until, media_id) for media_id in media_ids])
 
 
-def _delete(media_id: str, params: dict[str, float]) -> None:
-    # Dentro de la transacción nadie puede reservar el archivo, y si no se deja borrar no se pierde el registro.
-    with db.transaction() as conn:
-        row = conn.execute(
-            f"SELECT path, sidecars FROM media WHERE id = :id AND id IN ({_EXPIRED})", {**params, "id": media_id}
-        ).fetchone()
-        if row is None:
-            return
-        paths = [media_path(path) for path in db.paths_of(row)]
-        for path in paths:
-            path.unlink(missing_ok=True)
-        (get_config().thumbs_dir / f"{media_id}.jpg").unlink(missing_ok=True)
-        conn.execute("UPDATE jobs SET updated_at = :now WHERE media_id = :id", {"now": params["now"], "id": media_id})
-        conn.execute("DELETE FROM media WHERE id = ?", (media_id,))
-    folder = paths[0].parent
-    if folder != get_config().media_dir.resolve():
+def delete_media(conn: sqlite3.Connection, media_id: str) -> None:
+    """Borra el archivo, lo que lo acompaña y su registro. Si algo no se deja borrar, lanza OSError."""
+    row = conn.execute("SELECT path, sidecars FROM media WHERE id = ?", (media_id,)).fetchone()
+    if row is None:
+        return
+    paths = [media_path(path) for path in db.paths_of(row)]
+    for path in paths:
+        path.unlink(missing_ok=True)
+    (get_config().thumbs_dir / f"{media_id}.jpg").unlink(missing_ok=True)
+    conn.execute("UPDATE jobs SET updated_at = ? WHERE media_id = ?", (time.time(), media_id))
+    conn.execute("DELETE FROM media WHERE id = ?", (media_id,))
+    if paths[0].parent != get_config().media_dir.resolve():
         try:
-            folder.rmdir()  # Solo si se ha quedado vacía.
+            paths[0].parent.rmdir()  # Solo si se ha quedado vacía.
         except OSError:
             pass
+
+
+def _expire(media_id: str, params: dict[str, float]) -> None:
+    # Dentro de la transacción nadie puede reservar el archivo, y si no se deja borrar no se pierde el registro.
+    with db.transaction() as conn:
+        if conn.execute(f"SELECT 1 FROM media WHERE id = :id AND id IN ({_EXPIRED})", {**params, "id": media_id}).fetchone():
+            delete_media(conn, media_id)
 
 
 def run() -> None:
@@ -61,7 +65,7 @@ def run() -> None:
         )
     for media_id in expired:
         try:
-            _delete(media_id, params)
+            _expire(media_id, params)
         except OSError as error:
             # Por ejemplo, en Windows no se puede borrar un archivo abierto. Se reintenta en la siguiente pasada.
             log.warning("No se ha podido borrar un archivo caducado: %s", error.strerror)

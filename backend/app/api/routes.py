@@ -221,13 +221,21 @@ def _media(media_id: str) -> dict[str, Any]:
     return media
 
 
-def _send(media_id: str, relative: str) -> FileResponse:
+PLAYABLE = {
+    ".mp4": "video/mp4", ".mkv": "video/x-matroska", ".webm": "video/webm", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+    ".opus": "audio/ogg", ".flac": "audio/flac", ".wav": "audio/wav", ".jpg": "image/jpeg", ".png": "image/png",
+    ".webp": "image/webp",
+}  # fmt: skip
+
+
+def _send(media_id: str, relative: str, inline: bool = False) -> FileResponse:
     cleanup.hold([media_id])
     path = media_path(relative)
     if not path.is_file():
         raise AppError("El archivo ya no está en el disco.", 404)
     # FileResponse responde a Range, así que se pueden reanudar descargas.
-    response = HeldFile(path, filename=path.name, media_type="application/octet-stream")
+    kind = PLAYABLE.get(path.suffix.lower(), "application/octet-stream") if inline else "application/octet-stream"
+    response = HeldFile(path, filename=path.name, media_type=kind, content_disposition_type="inline" if inline else "attachment")
     response.media_ids = [media_id]
     return response
 
@@ -243,6 +251,18 @@ def get_media(media_id: str) -> dict[str, Any]:
 @router.get("/media/{media_id}/file")
 def save_media(media_id: str) -> FileResponse:
     return _send(media_id, _media(media_id)["path"])
+
+
+@router.get("/media/{media_id}/play")
+def play_media(media_id: str) -> FileResponse:
+    return _send(media_id, _media(media_id)["path"], inline=True)
+
+
+@router.post("/media/{media_id}/hold", status_code=204)
+def hold_media(media_id: str) -> None:
+    """El reproductor lo pide cada minuto para que el archivo no caduque mientras se ve."""
+    _media(media_id)
+    cleanup.hold([media_id])
 
 
 @router.get("/media/{media_id}/sidecars/{index}")

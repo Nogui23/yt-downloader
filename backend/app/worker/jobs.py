@@ -12,6 +12,7 @@ from typing import Any
 from ..core import db
 from ..core.config import get_config
 from ..core.errors import AppError
+from . import cleanup
 
 ACTIVE = ("queued", "running")
 FINISHED = ("done", "failed", "canceled")
@@ -183,14 +184,39 @@ def requeue_interrupted(job_id: str | None = None) -> None:
         )
 
 
-def remove(job_id: str) -> None:
-    get(job_id)
+def discard(where: str, args: tuple[Any, ...] = ()) -> None:
+    """Quita trabajos terminados de la lista y borra sus archivos."""
     with db.connect() as conn:
-        done = conn.execute("DELETE FROM jobs WHERE id = ? AND status IN ('done', 'failed', 'canceled')", (job_id,))
-    if not done.rowcount:
-        raise AppError("Cancela el trabajo antes de quitarlo de la lista.", 409)
+        rows = conn.execute(f"SELECT id FROM jobs WHERE status IN ('done', 'failed', 'canceled') AND {where}", args).fetchall()
+    locked = 0
+    # Al cerrar el reproductor, el archivo tarda un instante en quedar libre (solo importa en Windows).
+    patience = time.monotonic() + 3
+    while rows:
+        row = rows.pop(0)
+        try:
+            # De uno en uno: si un archivo no se deja borrar, solo ese sigue en la lista.
+            with db.transaction() as conn:
+                gone = conn.execute(
+                    "DELETE FROM jobs WHERE id = ? AND status IN ('done', 'failed', 'canceled') RETURNING media_id", (row["id"],)
+                ).fetchone()
+                if gone and gone["media_id"]:
+                    cleanup.delete_media(conn, gone["media_id"])
+        except OSError:
+            if time.monotonic() < patience:
+                rows.append(row)
+                time.sleep(0.2)
+            else:
+                locked += 1
+    if locked:
+        what = "Un archivo se está usando" if locked == 1 else f"{locked} archivos se están usando"
+        raise AppError(f"{what} ahora mismo. Cierra el reproductor o espera a que termine de guardarse.", 409)
+
+
+def remove(job_id: str) -> None:
+    if get(job_id)["status"] in ACTIVE:
+        raise AppError("Cancela el trabajo antes de borrarlo.", 409)
+    discard("id = ?", (job_id,))
 
 
 def clear_finished() -> None:
-    with db.connect() as conn:
-        conn.execute("DELETE FROM jobs WHERE status IN ('done', 'failed', 'canceled')")
+    discard("1")

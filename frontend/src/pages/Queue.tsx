@@ -57,18 +57,18 @@ export function Queue() {
         </section>
       )}
       <List title="Pendientes" items={queued} />
-      <List title="Terminadas" items={finished} action={<Button onClick={() => setConfirming(true)}>Vaciar</Button>} />
+      <List title="Terminadas" items={finished} action={<Button onClick={() => setConfirming(true)}>Borrar todo</Button>} />
       {confirming && (
         <Confirm
-          title="¿Vaciar las terminadas?"
-          action="Vaciar"
+          title="¿Borrar todo lo terminado?"
+          action="Borrar todo"
           onClose={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false)
             void run(() => api('/jobs/finished', 'DELETE'))
           }}
         >
-          <p className="text-muted">Lo que no hayas guardado en tu dispositivo dejará de estar a mano: los archivos se borran solos.</p>
+          <p className="text-muted">Se borrarán también los archivos del servidor. Lo que ya hayas guardado en tu dispositivo no se toca.</p>
         </Confirm>
       )}
     </div>
