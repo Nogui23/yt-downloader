@@ -71,6 +71,7 @@ class Worker:
             # Se conservan los temporales de lo pendiente para continuar donde se quedó.
             if path.name.removeprefix("job-") not in pending:
                 shutil.rmtree(path, ignore_errors=True)
+        cleanup.forget_orphans()
 
     def tick(self) -> None:
         for job_id, process in list(self.running.items()):

@@ -14,6 +14,7 @@ export function collect(jobs: Job[]): Item[] {
   const groups = new Map<string, Job[]>()
   const items: Item[] = []
   for (const job of jobs) {
+    if (job.kind === 'proxy') continue
     if (!job.group) items.push({ id: job.id, job })
     else if (groups.has(job.group.id)) groups.get(job.group.id)!.push(job)
     else {

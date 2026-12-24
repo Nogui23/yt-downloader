@@ -8,7 +8,7 @@ from typing import Any
 from ..core.config import get_config
 
 
-def probe(path: Path) -> dict[str, Any]:
+def probe_streams(path: Path) -> dict[str, Any]:
     command = [get_config().tool("ffprobe"), "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)]
     done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60, check=True)
     data = json.loads(done.stdout)
@@ -18,7 +18,12 @@ def probe(path: Path) -> dict[str, Any]:
         (s for s in streams if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), {}
     )
     audio = next((s for s in streams if s["codec_type"] == "audio"), {})
-    duration = data.get("format", {}).get("duration")
+    return {"video": video, "audio": audio, "format": data.get("format", {})}
+
+
+def probe(path: Path) -> dict[str, Any]:
+    data = probe_streams(path)
+    video, audio, duration = data["video"], data["audio"], data["format"].get("duration")
     return {
         "duration": float(duration) if duration else None,
         "width": video.get("width"),

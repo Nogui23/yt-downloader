@@ -112,6 +112,25 @@ MIGRATIONS = [
            title, channel, duration, 1, id, created_at, created_at, created_at
     FROM media WHERE source_url IS NOT NULL AND id NOT IN (SELECT media_id FROM jobs WHERE media_id IS NOT NULL);
     """,
+    # Editor. El montaje vive mientras viva el archivo que se abrió.
+    """
+    CREATE TABLE projects (
+        media_id TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+        data TEXT NOT NULL,
+        updated_at REAL NOT NULL
+    );
+    CREATE TABLE exports (
+        job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+        project TEXT NOT NULL,
+        texts TEXT NOT NULL
+    );
+    CREATE TABLE job_sources (
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        media_id TEXT NOT NULL,
+        PRIMARY KEY (job_id, media_id)
+    );
+    CREATE INDEX job_sources_media ON job_sources(media_id);
+    """,
 ]
 
 

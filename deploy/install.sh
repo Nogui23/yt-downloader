@@ -10,6 +10,7 @@ USER_NAME=descargador
 USER_ID=1500
 SERVICES=(descargador-web descargador-worker)
 UNITS=/etc/systemd/system
+GPU=/dev/dri/renderD128
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
@@ -79,6 +80,18 @@ if ((${#missing[@]})); then
     apt-get install -yq --no-install-recommends "${missing[@]}"
 else
     echo "Ya están."
+fi
+if [[ -c $GPU ]]; then
+    driver=
+    case $(cat /sys/class/drm/renderD128/device/vendor 2>/dev/null) in
+        0x8086) driver=intel-media-va-driver ;;
+        0x1002) driver=mesa-va-drivers ;;
+    esac
+    # Sin gráfica se exporta con el procesador: que falle esto no impide instalar.
+    if [[ -n $driver && $(dpkg-query -W -f='${db:Status-Status}' "$driver" 2>/dev/null) != installed ]]; then
+        { apt-get update -q && apt-get install -yq --no-install-recommends "$driver"; } || echo "No se ha podido instalar $driver: se usará el procesador."
+    fi
+    echo "Hay una gráfica: se usará para exportar si responde."
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' || die "Hace falta Python 3.12 o posterior: usa Debian 13."
 
@@ -182,7 +195,15 @@ write_units() { # versión, carpeta de medios
     for unit in descargador-web descargador-worker descargador-ytdlp; do
         install -d "$UNITS/$unit.service.d"
         sed "s|@MEDIA@|$2|g" "$1/deploy/systemd/proteccion.conf" >"$UNITS/$unit.service.d/proteccion.conf"
+        rm -f "$UNITS/$unit.service.d/z-grafica.conf"
     done
+    if [[ -c $GPU ]]; then
+        # Solo se abre ese dispositivo; los demás siguen vetados.
+        for unit in descargador-web descargador-worker; do
+            printf '[Service]\nPrivateDevices=no\nDevicePolicy=closed\nDeviceAllow=%s rw\nSupplementaryGroups=%s\n' \
+                "$GPU" "$(stat -c %g "$GPU")" >"$UNITS/$unit.service.d/z-grafica.conf"
+        done
+    fi
     systemctl daemon-reload
 }
 trap rollback EXIT

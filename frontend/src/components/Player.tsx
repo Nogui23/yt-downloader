@@ -58,7 +58,7 @@ export function Player({ job, onClose }: { job: Job; onClose: () => void }) {
           </a>
         </div>
       ) : job.options.kind === 'thumbnail' ? (
-        <img src={source} alt={`Miniatura de ${job.title}`} onError={() => setFailed(true)} className="max-h-[calc(100dvh-7rem)] w-full object-contain" />
+        <img src={source} alt={job.title} onError={() => setFailed(true)} className="max-h-[calc(100dvh-7rem)] w-full object-contain" />
       ) : job.options.kind === 'audio' ? (
         <>
           <Artwork id={videoId(job.url)} size="large" className="mx-auto aspect-video max-h-[calc(100dvh-12rem)] w-full" />

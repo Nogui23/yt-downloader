@@ -122,7 +122,7 @@ def test_settings(client):
     assert client.get("/api/settings").json()["max_concurrent"] == 2
     assert client.put("/api/settings", json={"max_concurrent": 99}).status_code == 422
     client.put("/api/settings", json={"max_concurrent": 4, "min_free_gb": 5})
-    assert client.get("/api/settings").json() == {"max_concurrent": 4, "min_free_gb": 5}
+    assert client.get("/api/settings").json() == {"max_concurrent": 4, "min_free_gb": 5, "use_gpu": True}
     assert client.get("/api/system").json()["disk_total"]
 
 

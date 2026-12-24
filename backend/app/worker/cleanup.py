@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import sqlite3
 import time
+from pathlib import Path
 
 from ..core import db
 from ..core.config import get_config
@@ -14,30 +16,59 @@ log = logging.getLogger("cleanup")
 HOLD_SECONDS = 120
 FORGET_SECONDS = 24 * 3600
 
+# Trabajos sin terminar que leen el archivo: exportaciones y versiones ligeras.
+_NEEDED = """
+    EXISTS (SELECT 1 FROM job_sources JOIN jobs ON jobs.id = job_sources.job_id
+            WHERE job_sources.media_id = media.id AND jobs.status IN ('queued', 'running'))
+"""
 # En una playlist el tiempo cuenta desde que termina el último vídeo.
-_EXPIRED = """
-    SELECT id FROM media WHERE temporary = 1 AND in_use_until < :now
+_EXPIRED = f"""
+    SELECT id FROM media WHERE temporary = 1 AND in_use_until < :now AND NOT {_NEEDED}
     AND NOT EXISTS (SELECT 1 FROM jobs WHERE group_id = media.group_id AND status IN ('queued', 'running'))
     AND MAX(created_at, COALESCE((SELECT MAX(finished_at) FROM jobs WHERE group_id = media.group_id), 0)) + :keep <= :now
 """
 
 
-def hold(media_ids: list[str]) -> None:
-    """Aplaza el borrado mientras alguien está guardando o viendo el archivo."""
-    until = time.time() + HOLD_SECONDS
+def hold(media_ids: list[str], seconds: float = HOLD_SECONDS, *, show: bool = False) -> None:
+    """Aplaza el borrado mientras alguien está usando el archivo. Con `show`, la cola enseña la hora nueva."""
+    now = time.time()
     with db.transaction() as conn:
-        conn.executemany("UPDATE media SET in_use_until = ? WHERE id = ?", [(until, media_id) for media_id in media_ids])
+        for media_id in media_ids:
+            conn.execute("UPDATE media SET in_use_until = MAX(in_use_until, ?) WHERE id = ?", (now + seconds, media_id))
+            if show:
+                conn.execute("UPDATE jobs SET updated_at = ? WHERE media_id = ?", (now, media_id))
+
+
+def cache_dir(media_id: str) -> Path:
+    """Lo que el editor genera a partir de un archivo; desaparece con él."""
+    return get_config().cache_dir / media_id
+
+
+def forget_orphans() -> None:
+    """Fotogramas de archivos que ya no existen, por si se borraron justo mientras se generaban."""
+    with db.connect() as conn:
+        known = {r["id"] for r in conn.execute("SELECT id FROM media")}
+    for path in get_config().cache_dir.iterdir():
+        if path.name not in known:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+class InUse(OSError):
+    pass
 
 
 def delete_media(conn: sqlite3.Connection, media_id: str) -> None:
     """Borra el archivo, lo que lo acompaña y su registro. Si algo no se deja borrar, lanza OSError."""
-    row = conn.execute("SELECT path, sidecars FROM media WHERE id = ?", (media_id,)).fetchone()
+    row = conn.execute(f"SELECT path, sidecars, {_NEEDED} AS needed FROM media WHERE id = ?", (media_id,)).fetchone()
     if row is None:
         return
+    if row["needed"] and media_path(row["path"]).exists():
+        raise InUse("lo necesita un trabajo pendiente")
     paths = [media_path(path) for path in db.paths_of(row)]
     for path in paths:
         path.unlink(missing_ok=True)
     (get_config().thumbs_dir / f"{media_id}.jpg").unlink(missing_ok=True)
+    shutil.rmtree(cache_dir(media_id), ignore_errors=True)
     conn.execute("UPDATE jobs SET updated_at = ? WHERE media_id = ?", (time.time(), media_id))
     conn.execute("DELETE FROM media WHERE id = ?", (media_id,))
     if paths[0].parent != get_config().media_dir.resolve():

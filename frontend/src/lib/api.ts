@@ -87,11 +87,11 @@ export interface Options {
 
 export interface Job {
   id: string
-  kind: string
+  kind: 'download' | 'export' | 'proxy'
   status: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
-  stage: 'preparing' | 'waiting' | 'downloading' | 'converting' | 'processing' | 'saving' | 'canceling' | null
+  stage: 'preparing' | 'waiting' | 'downloading' | 'converting' | 'exporting' | 'processing' | 'saving' | 'canceling' | null
   url: string
-  options: Options
+  options: Options | ExportInfo
   title: string
   channel: string | null
   thumbnail: string | null
@@ -106,13 +106,25 @@ export interface Job {
   media_id: string | null
   group: { id: string; title: string; channel: string | null } | null
   position: number | null
-  file: { name: string; size: number; sidecars: string[]; /** Segundos que dura en el servidor. */ lasts: number | null } | null
+  file: { name: string; size: number; sidecars: string[]; /** Segundos que dura en el servidor. */ lasts: number | null; /** Hasta cuándo está reservado, en segundos. */ held: number | null } | null
   created_at: number
   updated_at: number
   finished_at: number | null
 }
 
+/** Lo que lleva en `options` una exportación del editor. */
+export interface ExportInfo {
+  kind: Options['kind']
+  format: string
+  mode: 'fast' | 'precise'
+  height: number | null
+  export: { kind: 'video' | 'audio' | 'gif' | 'frame' }
+  /** Solo en las versiones ligeras. */
+  media_id?: string
+}
+
 export interface Settings {
+  use_gpu: boolean
   max_concurrent: number
   min_free_gb: number
 }
@@ -123,6 +135,8 @@ export interface System {
   media_used: number
   media_dir: string
   keep_minutes: number
+  /** El servidor tiene una gráfica a la que puede acceder. */
+  gpu: boolean
 }
 
 export interface Ytdlp {

@@ -5,6 +5,7 @@ import { connectJobs, useJobs } from './lib/jobs'
 import { navigate, usePath } from './lib/router'
 import { Download } from './pages/Download'
 import { Queue } from './pages/Queue'
+import { Editor } from './pages/Editor'
 import { Settings } from './pages/Settings'
 
 const sections: { path: string; label: string; icon: IconName }[] = [
@@ -25,16 +26,18 @@ function Shell() {
   const path = usePath()
   const { jobs, connected, outdated } = useJobs()
   useEffect(connectJobs, [])
-  const active = jobs?.filter((j) => j.status === 'running' || j.status === 'queued').length ?? 0
-  const current = sections.find((s) => s.path === path) ?? sections[0]
+  const active = jobs?.filter((j) => j.kind !== 'proxy' && (j.status === 'running' || j.status === 'queued')).length ?? 0
+  // El editor cuelga de la cola, que es desde donde se abre.
+  const editing = path.match(/^\/editor\/(\w+)$/)?.[1]
+  const current = editing ? sections[1] : (sections.find((s) => s.path === path) ?? sections[0])
   useEffect(() => {
-    document.title = `${current.label} · Descargador`
-  }, [current])
+    document.title = `${editing ? 'Editor' : current.label} · Descargador`
+  }, [current, editing])
 
   return (
     <>
       {/* El lomo de la aplicación: a la izquierda en pantallas anchas, abajo en el móvil. */}
-      <div className="shell fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:flex md:w-24 md:flex-col md:pb-0">
+      <div className={`shell fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:flex md:w-24 md:flex-col md:pb-0 ${editing ? 'max-md:hidden' : ''}`}>
         <nav aria-label="Secciones" className="flex md:flex-col">
           {sections.map((section) => (
             <a
@@ -63,7 +66,9 @@ function Shell() {
           Descargador
         </p>
       </div>
-      <main className="px-4 pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pr-10 md:pb-16 md:pl-34">
+      <main
+        className={`pt-[env(safe-area-inset-top)] ${editing ? 'px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pr-4 md:pl-28 lg:flex lg:h-dvh lg:flex-col lg:pb-4' : 'px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pr-10 md:pb-16 md:pl-34'}`}
+      >
         {!connected && (
           <p role="status" className="mt-4 flex w-fit items-center gap-2.5 rounded-lg bg-sheet px-4 py-3 font-bold">
             <Spinner /> Sin conexión con el servidor. Reconectando…
@@ -75,7 +80,8 @@ function Shell() {
           </p>
         )}
         {current.path === '/' && <Download />}
-        {current.path === '/cola' && <Queue />}
+        {current.path === '/cola' && !editing && <Queue />}
+        {editing && <Editor key={editing} id={editing} />}
         {current.path === '/ajustes' && <Settings />}
       </main>
     </>

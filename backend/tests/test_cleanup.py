@@ -81,13 +81,13 @@ def test_playlist_waits_for_its_last_video(env):
     assert left(env) == []  # También desaparece la carpeta vacía.
 
 
-def test_files_being_saved_are_kept(env, monkeypatch):
+def test_files_being_saved_are_kept(env):
     media(env, "a.mp4", 10 * KEEP)
     cleanup.hold(["a.mp4"])
     cleanup.run()
     assert left(env) == ["a.mp4"]
-    monkeypatch.setattr(cleanup, "HOLD_SECONDS", -1)
-    cleanup.hold(["a.mp4"])
+    with db.connect() as conn:
+        conn.execute("UPDATE media SET in_use_until = ?", (time.time() - 1,))
     cleanup.run()
     assert left(env) == []
 
@@ -215,7 +215,9 @@ def test_files_without_entry_return_to_the_list(env):
     job("done", 0, "en lista.mp4")
     with db.connect() as conn:
         conn.execute("UPDATE media SET source_url = 'https://www.youtube.com/watch?v=x', width = 1080, height = 1920, container = 'mp4'")
-        conn.execute(f"PRAGMA user_version = {len(db.MIGRATIONS) - 1}")
+        for table in ("exports", "job_sources", "projects"):
+            conn.execute(f"DROP TABLE {table}")
+        conn.execute("PRAGMA user_version = 3")
     db.migrate()
     found = {j["media_id"]: j for j in jobs.list_all()}
     assert len(found) == 2 and found["suelto.mp4"]["options"]["quality"] == 1080

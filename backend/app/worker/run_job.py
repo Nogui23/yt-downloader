@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 
 from ..downloads import job as download
+from ..editor import assets, export
 from . import jobs
 
-HANDLERS = {"download": download.run}
+HANDLERS = {"download": download.run, "export": export.run, "proxy": assets.run_proxy}
 
 
 def main(job_id: str) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     job = jobs.get(job_id)
+    if job["kind"] != "download" and hasattr(os, "nice"):
+        os.nice(10)  # Codificar ocupa todo el procesador: que la web y las descargas vayan delante.
     try:
         HANDLERS[job["kind"]](job)
     except Exception:

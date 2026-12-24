@@ -17,7 +17,7 @@ def add(title="T"):
 @pytest.fixture
 def worker(monkeypatch):
     instance = main.Worker()
-    monkeypatch.setattr(main, "start", lambda _: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]))
+    monkeypatch.setattr(main, "start", lambda _: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True))
     yield instance
     for process in instance.running.values():
         main.kill_tree(process)

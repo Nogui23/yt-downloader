@@ -17,6 +17,7 @@ from ..core import db, settings, zipstream
 from ..core.config import get_config
 from ..core.errors import AppError
 from ..core.files import media_path
+from ..editor import ffmpeg
 from ..downloads import cookies, inspect, release, urls
 from ..downloads.formats import DownloadOptions
 from ..worker import cleanup, groups, jobs
@@ -234,7 +235,7 @@ def _media(media_id: str) -> dict[str, Any]:
 PLAYABLE = {
     ".mp4": "video/mp4", ".mkv": "video/x-matroska", ".webm": "video/webm", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
     ".opus": "audio/ogg", ".flac": "audio/flac", ".wav": "audio/wav", ".jpg": "image/jpeg", ".png": "image/png",
-    ".webp": "image/webp",
+    ".webp": "image/webp", ".gif": "image/gif",
 }  # fmt: skip
 
 
@@ -334,6 +335,7 @@ def system() -> dict[str, Any]:
         "media_used": used,
         "keep_minutes": get_config().keep_seconds / 60,
         "media_dir": str(get_config().media_dir),
+        "gpu": ffmpeg.has_gpu(),
     }
 
 

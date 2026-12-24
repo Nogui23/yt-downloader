@@ -1,8 +1,8 @@
 # Descargador
 
-Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador, pensada para uso personal en una red local.
+Aplicación web autoalojada para descargar vídeos de YouTube y editarlos desde el navegador, pensada para uso personal en una red local.
 
-> **Estado:** descarga vídeos, Shorts y playlists de principio a fin. Se instala en Proxmox con un script. Falta el editor.
+> **Estado:** descarga vídeos, Shorts y playlists de principio a fin y los edita en el navegador. Se instala en Proxmox con un script.
 
 > **No tiene contraseña.** Cualquiera que llegue a su dirección puede usarla. Mantenla dentro de tu red local: no abras su puerto en el router. Para usarla desde fuera, conéctate antes a tu red con una VPN.
 
@@ -16,8 +16,8 @@ Aplicación web autoalojada para descargar vídeos de YouTube desde el navegador
 - Cola persistente con progreso en directo, cancelar, reintentar y límite de descargas simultáneas. Tras un reinicio continúa donde estaba.
 - Las descargas son de paso: se borran solas a los 15 minutos. Guárdalas antes en tu dispositivo.
 - Se pueden ver y oír en la propia aplicación.
+- Editor: cortar, dividir, quitar partes, reordenar y unir vídeos; recortar la imagen, girarla y voltearla; velocidad, volumen y fundidos; textos; exportar a vídeo, audio, GIF o una foto.
 - `cookies.txt` opcional.
-
 - Actualización de yt-dlp desde Ajustes y, en el servidor, sola cada día.
 
 ## Instalar en Proxmox
@@ -176,6 +176,35 @@ descargas.casa.lan {
 
 `tls internal` usa un certificado propio: instala en cada dispositivo la autoridad raíz de Caddy o verás un aviso. Los nombres acabados en `.lan` no necesitan `--hosts`. En Nginx, desactiva `proxy_buffering` para que el progreso llegue en directo.
 
+## Editor
+
+En la cola, pulsa «Editar» en cualquier vídeo o audio terminado. El original no se modifica nunca: cada exportación es un archivo nuevo, que aparece en la cola con sus propios 15 minutos.
+
+- **Quitar una parte del medio:** ponte donde empieza y pulsa «Dividir»; ponte donde acaba y divide otra vez; elige ese trozo y pulsa «Quitar trozo».
+- **Ajustar un corte:** elige el trozo y arrastra sus bordes rojos, o escribe el tiempo exacto.
+- **Reordenar:** arrastra los trozos con el ratón. En el móvil, usa las flechas del panel.
+- **Unir otro:** añade al final cualquier otro vídeo que siga en la cola. El tamaño de la imagen lo marca el primer trozo; los demás se encajan con bandas negras si hace falta.
+- **Teclado:** espacio, flechas, `I`, `O`, `S`, `Supr`, `Ctrl+Z`. El botón del teclado enseña la lista completa.
+
+Se guarda solo. Mientras tengas el editor abierto no caduca nada de lo que usas; al cerrarlo quedan unos 15 minutos para volver. Después se borran los archivos y el montaje.
+
+**Corte preciso o rápido.** El preciso corta justo donde marcas y vuelve a codificar en H.264 y AAC. El rápido copia el vídeo tal cual, sin perder calidad y casi al instante, pero cada trozo empieza en el fotograma clave anterior: el diálogo dice cuánto se adelanta. No sirve si has cambiado la imagen, la velocidad o el sonido, ni con textos.
+
+Si el navegador no puede reproducir un archivo, se prepara una versión ligera solo para verlo. Se exporta siempre desde el original.
+
+### Exportar con la gráfica (opcional)
+
+Con una gráfica Intel o AMD, el corte preciso puede codificar por hardware (VAAPI). Si falla con algún vídeo, se repite solo con el procesador. En el host Proxmox, cambiando 120 por tu contenedor:
+
+```bash
+ls /dev/dri/renderD128
+pct set 120 --dev0 /dev/dri/renderD128,gid=1500
+pct reboot 120
+pct exec 120 -- bash /opt/descargador/current/deploy/install.sh
+```
+
+Después aparece «Exportar con la gráfica» en Ajustes, por si prefieres apagarlo.
+
 ## Ponerlo en marcha en Windows (desarrollo)
 
 Requisitos: Python 3.12 o posterior, Node 22 o posterior y ffmpeg con ffprobe. ffmpeg puede estar en el `PATH` o en `.tools/ffmpeg/bin`.
@@ -231,7 +260,7 @@ Las descargas son de paso, así que lo único que importa son los ajustes, la co
 
   ```bash
   systemctl stop descargador-web descargador-worker
-  tar -C /var/lib -czf /root/descargador-datos.tar.gz --exclude=descargador/media --exclude=descargador/tmp descargador
+  tar -C /var/lib -czf /root/descargador-datos.tar.gz --exclude=descargador/media --exclude=descargador/tmp --exclude=descargador/cache descargador
   systemctl start descargador-web descargador-worker
   ```
 
@@ -245,7 +274,7 @@ En Windows, los datos están en la carpeta `.data`.
 - A los 15 minutos de terminar. En una playlist, a los 15 minutos de que termine el último vídeo.
 - Si en ese momento te estás guardando el archivo, el borrado espera a que acabe.
 - En la cola queda la entrada «Caducado» durante un día, con un botón para volver a descargarlo.
-- Mientras lo ves en el reproductor de la aplicación tampoco se borra.
+- Mientras lo ves en el reproductor, lo editas o se está exportando tampoco se borra.
 - Para borrarlo antes, usa la papelera de la cola.
 
 ## Playlists: detalles útiles
@@ -268,4 +297,5 @@ En Windows, los datos están en la carpeta `.data`.
 - **El contenedor se crea, pero la instalación se corta.** No se borra: el propio script enseña la orden para reintentar. Casi siempre es la red o el DNS del contenedor.
 - **«No puede escribir en…».** Son los permisos de la carpeta: mira «Guardar en un NAS».
 - **«No hay espacio suficiente».** Amplía el disco desde el host con `pct resize 120 rootfs +20G` o baja la reserva en Ajustes.
-- **Una descarga pesada va lenta al final.** Unir vídeo y audio depende del disco. La gráfica integrada no ayuda aquí, porque no se recodifica nada.
+- **Una descarga pesada va lenta al final.** Unir vídeo y audio depende del disco, no del procesador.
+- **Una exportación tarda mucho.** El corte preciso vuelve a codificar el vídeo. Prueba el rápido, un tamaño menor o la gráfica.

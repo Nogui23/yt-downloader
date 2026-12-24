@@ -10,6 +10,7 @@ from . import db
 class Settings(BaseModel):
     max_concurrent: int = Field(default=2, ge=1, le=5)
     min_free_gb: float = Field(default=2, ge=0.5, le=1000)
+    use_gpu: bool = True  # Solo cuenta si el servidor tiene una gráfica que sepa codificar.
 
 
 def load() -> Settings:

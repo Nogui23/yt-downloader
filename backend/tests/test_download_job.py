@@ -151,7 +151,7 @@ def test_srt_sidecar(run, env):
     assert "Hola" in (env.media_dir / "Prueba vídeo 1.es.srt").read_text()
     assert "fr" in job["warning"]
     listed = jobs.list_all()[0]["file"]
-    assert listed == {"name": "Prueba vídeo 1.mp3", "size": media["size"], "sidecars": ["Prueba vídeo 1.es.srt"], "lasts": 900}
+    assert listed == {"name": "Prueba vídeo 1.mp3", "size": media["size"], "sidecars": ["Prueba vídeo 1.es.srt"], "lasts": 900, "held": 0}
 
 
 def test_playlist_goes_to_its_own_numbered_folder(run, env):

@@ -30,11 +30,13 @@ def public(row: sqlite3.Row) -> dict[str, Any]:
     job["options"] = json.loads(job["options"])
     # Datos del archivo final, si sigue en la biblioteca.
     path, sidecars, temporary = job.pop("media_path"), job.pop("media_sidecars"), job.pop("media_temporary")
+    held = job.pop("media_held")
     job["file"] = None
     if path:
         names = [PurePosixPath(p).name for p in json.loads(sidecars)]
         job["file"] = {"name": PurePosixPath(path).name, "size": job["media_size"], "sidecars": names}
         job["file"]["lasts"] = get_config().keep_seconds if temporary else None
+        job["file"]["held"] = held if temporary else None
     group_id, title, channel = job.pop("group_id"), job.pop("group_title"), job.pop("group_channel")
     job["group"] = {"id": group_id, "title": title, "channel": channel} if group_id else None
     del job["cancel_requested"], job["attempts"], job["media_size"]
@@ -87,7 +89,7 @@ def changed_since(seen: dict[str, float]) -> tuple[list[dict[str, Any]], dict[st
         changed = [job_id for job_id, version in current.items() if seen.get(job_id) != version]
         rows = conn.execute(
             "SELECT jobs.*, media.path AS media_path, media.sidecars AS media_sidecars, media.size AS media_size,"
-            " media.temporary AS media_temporary,"
+            " media.temporary AS media_temporary, media.in_use_until AS media_held,"
             " groups.title AS group_title, groups.channel AS group_channel "
             "FROM jobs LEFT JOIN media ON media.id = jobs.media_id LEFT JOIN groups ON groups.id = jobs.group_id "
             "WHERE jobs.id IN (SELECT value FROM json_each(?)) ORDER BY jobs.created_at DESC, jobs.rowid DESC",
@@ -106,6 +108,22 @@ def update_running(job_id: str, **fields: Any) -> bool:
             f"UPDATE jobs SET {columns} WHERE id = ? AND status = 'running'", (*fields.values(), job_id)
         )
         return done.rowcount > 0
+
+
+class Reporter:
+    """Progreso de un paso largo, con el tiempo que le queda. Se le llama con la parte hecha, de 0 a 1."""
+
+    def __init__(self, job_id: str, stage: str):
+        self.job_id, self.started, self.last = job_id, time.monotonic(), 0.0
+        update_running(job_id, stage=stage, progress=0)
+
+    def __call__(self, done: float) -> None:
+        now = time.monotonic()
+        if now - self.last < 0.5:
+            return
+        self.last, elapsed = now, now - self.started
+        done = min(done, 0.99)
+        update_running(self.job_id, progress=done, eta=elapsed / done - elapsed if done > 0.03 else None)
 
 
 def finish(job_id: str, status: str, error: str | None = None, **fields: Any) -> bool:
@@ -191,7 +209,7 @@ def discard(where: str, args: tuple[Any, ...] = ()) -> None:
     """Quita trabajos terminados de la lista y borra sus archivos."""
     with db.connect() as conn:
         rows = conn.execute(f"SELECT id FROM jobs WHERE status IN ('done', 'failed', 'canceled') AND {where}", args).fetchall()
-    locked = 0
+    locked = needed = 0
     # Al cerrar el reproductor, el archivo tarda un instante en quedar libre (solo importa en Windows).
     patience = time.monotonic() + 3
     while rows:
@@ -204,15 +222,19 @@ def discard(where: str, args: tuple[Any, ...] = ()) -> None:
                 ).fetchone()
                 if gone and gone["media_id"]:
                     cleanup.delete_media(conn, gone["media_id"])
+        except cleanup.InUse:
+            needed += 1
         except OSError:
             if time.monotonic() < patience:
                 rows.append(row)
                 time.sleep(0.2)
             else:
                 locked += 1
+    if needed:
+        raise AppError("Hay archivos que se están usando en una exportación. Espera a que termine o cancélala.", 409)
     if locked:
         what = "Un archivo se está usando" if locked == 1 else f"{locked} archivos se están usando"
-        raise AppError(f"{what} ahora mismo. Cierra el reproductor o espera a que termine de guardarse.", 409)
+        raise AppError(f"{what} ahora mismo. Cierra el reproductor o el editor, o espera a que termine de guardarse.", 409)
 
 
 def remove(job_id: str) -> None:

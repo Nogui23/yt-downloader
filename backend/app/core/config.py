@@ -38,6 +38,10 @@ class Config:
         return self.data_dir / "thumbs"
 
     @property
+    def cache_dir(self) -> Path:
+        return self.data_dir / "cache"
+
+    @property
     def cookies_path(self) -> Path:
         return self.data_dir / "secrets" / "cookies.txt"
 
@@ -54,7 +58,7 @@ class Config:
         return str(local) if local.exists() else (shutil.which("deno") or "deno")
 
     def ensure_dirs(self) -> None:
-        for path in (self.data_dir, self.media_dir, self.tmp_dir, self.thumbs_dir):
+        for path in (self.data_dir, self.media_dir, self.tmp_dir, self.thumbs_dir, self.cache_dir):
             path.mkdir(parents=True, exist_ok=True)
         self.cookies_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 

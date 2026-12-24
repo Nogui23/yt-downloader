@@ -8,7 +8,9 @@ import { useJobs } from '../lib/jobs'
 import { navigate } from '../lib/router'
 
 export function Queue() {
-  const { jobs } = useJobs()
+  const state = useJobs()
+  // Las versiones ligeras son cosa del editor, que ya enseña cómo van.
+  const jobs = state.jobs?.filter((j) => j.kind !== 'proxy')
   const [confirming, setConfirming] = useState(false)
   const run = useAction()
   // Lo pendiente, en el orden en que se descargará.

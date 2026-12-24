@@ -1,4 +1,4 @@
-import type { Options } from './api'
+import type { ExportInfo, Options } from './api'
 
 const number = (value: number, digits: number) =>
   value.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -29,7 +29,14 @@ export function remaining(seconds: number): string {
   return `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`
 }
 
-export function describe(options: Options): string {
+export function describe(options: Options | ExportInfo): string {
+  if ('export' in options) {
+    const format = options.format.toUpperCase()
+    if (options.export.kind === 'gif') return 'GIF del editor'
+    if (options.export.kind === 'frame') return 'Fotograma en PNG'
+    if (options.export.kind === 'audio') return `Audio del editor en ${format}`
+    return `${format} del editor, ${options.mode === 'fast' ? 'corte rápido' : options.height ? `${options.height}p` : 'corte preciso'}`
+  }
   if (options.kind === 'thumbnail') return 'Miniatura'
   if (options.kind === 'audio')
     return options.audio_format === 'mp3' ? `MP3 ${options.bitrate} kbps` : options.audio_format === 'opus' ? 'Opus' : options.audio_format.toUpperCase()

@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 
-from .api import routes
+from .api import editor, routes
 from .core import db, hosts
 from .core.config import get_config
 from .core.errors import AppError
@@ -57,6 +57,7 @@ async def validation_error(_: Request, error: RequestValidationError) -> JSONRes
 
 
 app.include_router(routes.router)
+app.include_router(editor.router)
 
 
 @app.get("/{path:path}")

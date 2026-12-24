@@ -107,6 +107,19 @@ export function Settings() {
             <Row label="Descargas a la vez" hint={values.max_concurrent > 3 ? 'Con tantas es más fácil que YouTube limite las peticiones.' : undefined}>
               <Segmented legend="Descargas a la vez" value={values.max_concurrent} onChange={(max_concurrent) => save({ max_concurrent })} options={[1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))} />
             </Row>
+            {system.gpu && (
+              <Row label="Exportar con la gráfica" hint="Es más rápido. Si falla con algún vídeo, se usa el procesador.">
+                <Segmented
+                  legend="Exportar con la gráfica"
+                  value={values.use_gpu ? 1 : 0}
+                  onChange={(value) => save({ use_gpu: value === 1 })}
+                  options={[
+                    { value: 1, label: 'Sí' },
+                    { value: 0, label: 'No' },
+                  ]}
+                />
+              </Row>
+            )}
           </Section>
 
           <Cookies present={hasCookies} onChange={setHasCookies} />
