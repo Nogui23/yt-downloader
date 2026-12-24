@@ -58,11 +58,22 @@ def run() -> None:
     params = {"now": time.time(), "keep": get_config().keep_seconds}
     with db.connect() as conn:
         expired = [r["id"] for r in conn.execute(_EXPIRED, params)]
+        stored = conn.execute("SELECT id, path FROM media").fetchall()
         # Lo que ya no tiene archivo se olvida al día siguiente, para que la lista no crezca sin fin.
         conn.execute(
             "DELETE FROM jobs WHERE status IN ('done', 'failed', 'canceled') AND media_id IS NULL AND finished_at < ?",
             (params["now"] - FORGET_SECONDS,),
         )
+    if get_config().media_dir.is_dir():
+        for row in stored:
+            # Alguien lo ha borrado a mano desde la carpeta: sale también de la lista.
+            if not (get_config().media_dir / row["path"]).exists():
+                try:
+                    with db.transaction() as conn:
+                        conn.execute("DELETE FROM jobs WHERE media_id = ?", (row["id"],))
+                        delete_media(conn, row["id"])
+                except OSError as error:
+                    log.warning("No se ha podido limpiar un archivo que falta: %s", error.strerror)
     for media_id in expired:
         try:
             _expire(media_id, params)

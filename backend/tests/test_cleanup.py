@@ -222,3 +222,15 @@ def test_files_without_entry_return_to_the_list(env):
     DownloadOptions(**found["suelto.mp4"]["options"])
     jobs.remove(found["suelto.mp4"]["id"])
     assert left(env) == ["en lista.mp4"]
+
+
+def test_files_deleted_by_hand(env):
+    media(env, "a.mp4", 0, temporary=0)
+    media(env, "b.mp4", 0)
+    job("done", 0, "a.mp4")
+    (env.media_dir / "a.mp4").unlink()
+    cleanup.run()
+    with db.connect() as conn:
+        assert [r["id"] for r in conn.execute("SELECT id FROM media")] == ["b.mp4"]
+    assert jobs.list_all() == []
+    assert not (env.thumbs_dir / "a.mp4.jpg").exists() and left(env) == ["b.mp4"]

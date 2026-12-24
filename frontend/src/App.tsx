@@ -23,7 +23,7 @@ export function App() {
 
 function Shell() {
   const path = usePath()
-  const { jobs, connected } = useJobs()
+  const { jobs, connected, outdated } = useJobs()
   useEffect(connectJobs, [])
   const active = jobs?.filter((j) => j.status === 'running' || j.status === 'queued').length ?? 0
   const current = sections.find((s) => s.path === path) ?? sections[0]
@@ -67,6 +67,11 @@ function Shell() {
         {!connected && (
           <p role="status" className="mt-4 flex w-fit items-center gap-2.5 rounded-lg bg-sheet px-4 py-3 font-bold">
             <Spinner /> Sin conexión con el servidor. Reconectando…
+          </p>
+        )}
+        {connected && outdated && (
+          <p role="status" className="mt-4 w-fit rounded-lg bg-sheet px-4 py-3 font-bold">
+            La aplicación se ha actualizado. Ciérrala y vuelve a abrirla en el servidor para que todo funcione.
           </p>
         )}
         {current.path === '/' && <Download />}

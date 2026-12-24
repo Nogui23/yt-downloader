@@ -9,9 +9,11 @@ interface State {
   offset: number
   /** Segundos que duran las descargas en el servidor. */
   keep: number
+  /** El servidor en marcha es de una versión anterior a esta web. */
+  outdated: boolean
 }
 
-let state: State = { jobs: null, connected: true, offset: 0, keep: 900 }
+let state: State = { jobs: null, connected: true, offset: 0, keep: 900, outdated: false }
 let source: EventSource | null = null
 let retry: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
@@ -25,8 +27,8 @@ export function connectJobs() {
   const open = () => {
     source = new EventSource('/api/events')
     source.addEventListener('snapshot', (event) => {
-      const { now, keep, jobs } = JSON.parse(event.data) as { now: number; keep: number; jobs: Job[] }
-      set({ jobs, connected: true, keep, offset: now * 1000 - Date.now() })
+      const { now, keep, outdated, jobs } = JSON.parse(event.data) as { now: number; keep: number; outdated?: boolean; jobs: Job[] }
+      set({ jobs, connected: true, keep, outdated: outdated ?? true, offset: now * 1000 - Date.now() })
     })
     source.addEventListener('update', (event) => {
       const { changed, removed } = JSON.parse(event.data) as { changed: Job[]; removed: string[] }
@@ -46,7 +48,7 @@ export function connectJobs() {
     clearTimeout(retry)
     source?.close()
     source = null
-    state = { jobs: null, connected: true, offset: 0, keep: 900 }
+    state = { jobs: null, connected: true, offset: 0, keep: 900, outdated: false }
   }
 }
 

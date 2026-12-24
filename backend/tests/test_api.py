@@ -1,9 +1,11 @@
+import asyncio
 import json
 import os
 import stat
 
 import pytest
 
+from app.api import routes
 from app.core import config, db
 from app.core.files import place_file
 from app.downloads import cookies, inspect
@@ -105,6 +107,17 @@ def test_cookies_are_private(client, env, caplog):
     assert not env.cookies_path.exists()
 
 
+def test_warns_when_the_server_is_outdated(client, env, monkeypatch):
+    async def first():
+        return await anext(routes.job_events())
+
+    monkeypatch.setattr(routes, "_started_with", routes._build())
+    assert '"outdated": false' in asyncio.run(first())
+    env.static_dir.mkdir()
+    (env.static_dir / "index.html").write_text("nueva")
+    assert '"outdated": true' in asyncio.run(first())
+
+
 def test_settings(client):
     assert client.get("/api/settings").json()["max_concurrent"] == 2
     assert client.put("/api/settings", json={"max_concurrent": 99}).status_code == 422
@@ -123,7 +136,6 @@ def test_frontend_cannot_leak_files(client, env):
 
 @pytest.mark.anyio
 async def test_events(env, monkeypatch):
-    from app.api import routes
 
     async def no_wait(_):
         pass

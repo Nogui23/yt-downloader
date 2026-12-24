@@ -25,6 +25,17 @@ from ..worker import cleanup, groups, jobs
 router = APIRouter(prefix="/api")
 
 
+def _build() -> float | None:
+    try:
+        return (get_config().static_dir / "index.html").stat().st_mtime
+    except OSError:
+        return None
+
+
+# La interfaz que había al arrancar. Si cambia, el servidor en marcha es más antiguo que la web que sirve.
+_started_with = _build()
+
+
 class _Hold:
     """Respuesta que impide que los archivos caduquen mientras se están enviando."""
 
@@ -190,7 +201,7 @@ async def job_events():
         changed, current = await run_in_threadpool(jobs.changed_since, seen)
         removed = [job_id for job_id in seen if job_id not in current]
         if first:
-            yield f"event: snapshot\ndata: {json.dumps({'now': time.time(), 'keep': get_config().keep_seconds, 'jobs': changed})}\n\n"
+            yield f"event: snapshot\ndata: {json.dumps({'now': time.time(), 'keep': get_config().keep_seconds, 'outdated': _build() != _started_with, 'jobs': changed})}\n\n"
         elif changed or removed:
             yield f"event: update\ndata: {json.dumps({'changed': changed, 'removed': removed})}\n\n"
         else:
