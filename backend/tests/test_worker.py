@@ -51,9 +51,12 @@ def test_dead_process_is_reported(worker):
 
 def test_shutdown_requeues(worker):
     job_id = add()
-    worker.tick()
-    worker.shutdown()
-    assert jobs.get(job_id)["status"] == "queued"
+    # Parar el servicio muchas veces, por ejemplo al actualizar, no da el trabajo por fallido.
+    for _ in range(jobs.MAX_ATTEMPTS + 1):
+        worker.tick()
+        worker.shutdown()
+        worker.running.clear()
+        assert jobs.get(job_id)["status"] == "queued"
 
 
 def test_recover_after_crash(worker, env):

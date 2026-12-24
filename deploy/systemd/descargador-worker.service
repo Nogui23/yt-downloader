@@ -1,0 +1,20 @@
+[Unit]
+Description=Descargador: cola de descargas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=descargador
+Group=descargador
+EnvironmentFile=/etc/descargador/descargador.env
+WorkingDirectory=/opt/descargador/current/backend
+ExecStart=/opt/descargador/current/venv/bin/python -m app.worker.main
+Restart=on-failure
+RestartSec=3
+# Al parar, solo se avisa al worker: él cierra las descargas y las devuelve a la cola.
+KillMode=mixed
+TimeoutStopSec=30
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

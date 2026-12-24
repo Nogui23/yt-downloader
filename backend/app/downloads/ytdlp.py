@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.config import get_config
+from . import release
 from .formats import DownloadOptions, selector
 
 log = logging.getLogger("ytdlp")
@@ -42,7 +43,7 @@ def base_options(workdir: Path, logger: Logger) -> dict[str, Any]:
         "quiet": True,
         "noprogress": True,
         "noplaylist": True,
-        "js_runtimes": {"deno": {"path": config.deno_path}},
+        "js_runtimes": {"deno": {"path": release.deno_path()}},
         "ffmpeg_location": str(config.ffmpeg_dir) if config.ffmpeg_dir else None,
         "cachedir": str(config.data_dir / "cache"),
         "socket_timeout": 20,

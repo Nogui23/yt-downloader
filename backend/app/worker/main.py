@@ -13,6 +13,8 @@ import time
 
 from ..core import db, settings
 from ..core.config import BACKEND_DIR, get_config
+from ..core.files import lock_file
+from ..downloads import release
 from . import cleanup, jobs
 
 log = logging.getLogger("worker")
@@ -21,26 +23,19 @@ CLEANUP_SECONDS = 5
 
 def single_instance():
     """Impide que dos workers compartan la cola. El bloqueo se libera al terminar el proceso."""
-    handle = open(get_config().data_dir / "worker.lock", "a+")  # noqa: SIM115
     try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+        return lock_file(get_config().data_dir / "worker.lock")
+    except BlockingIOError:
         sys.exit("Ya hay otro worker en marcha con esta carpeta de datos.")
-    return handle
 
 
 def start(job_id: str) -> subprocess.Popen:
     # Sesión propia: al cancelar se termina también ffmpeg.
     return subprocess.Popen(
-        [sys.executable, "-m", "app.worker.run_job", job_id], cwd=BACKEND_DIR, start_new_session=os.name != "nt"
+        [sys.executable, "-m", "app.worker.run_job", job_id],
+        cwd=BACKEND_DIR,
+        env=release.child_env(),
+        start_new_session=os.name != "nt",
     )
 
 

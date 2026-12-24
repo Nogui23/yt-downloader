@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import time
 import unicodedata
 import uuid
 from pathlib import Path
+from typing import IO
 
 from .config import get_config
 from .errors import AppError
@@ -82,6 +84,25 @@ def ensure_free_space(needed: int, min_free: int) -> None:
             )
 
 
+def lock_file(path: Path) -> IO[str]:
+    """Bloqueo entre procesos, que se libera solo al cerrarlo o al morir el proceso. Si ya está cogido, BlockingIOError."""
+    handle = open(path, "a+")  # noqa: SIM115
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        handle.close()
+        raise BlockingIOError(str(path)) from error
+    return handle
+
+
 def write_private(path: Path, content: str) -> None:
     """Escribe un archivo legible solo por el usuario del servicio."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -89,4 +110,13 @@ def write_private(path: Path, content: str) -> None:
     fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(content)
-    os.replace(partial, path)
+    for attempt in range(20):
+        try:
+            os.replace(partial, path)
+            return
+        except PermissionError:
+            # En Windows no se puede reemplazar un archivo justo mientras otro proceso lo lee.
+            if os.name != "nt" or attempt == 19:
+                partial.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)

@@ -163,10 +163,13 @@ def retry(job_id: str) -> None:
 
 
 def requeue_interrupted(job_id: str | None = None) -> None:
-    """Devuelve a la cola lo que quedó a medias por un reinicio."""
+    """Devuelve a la cola lo que quedó a medias por un corte o, si se indica un trabajo, por un paro ordenado."""
     now = time.time()
     where, args = ("AND id = ?", (job_id,)) if job_id else ("", ())
     with db.transaction() as conn:
+        if job_id:
+            # Parar el servicio, por ejemplo para actualizar, no es culpa del trabajo.
+            conn.execute("UPDATE jobs SET attempts = attempts - 1 WHERE status = 'running' AND id = ?", args)
         conn.execute(
             "UPDATE jobs SET status = 'canceled', stage = NULL, finished_at = ?, updated_at = ? "
             f"WHERE status = 'running' AND cancel_requested = 1 {where}",

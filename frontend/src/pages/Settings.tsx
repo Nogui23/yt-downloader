@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Confirm, Note, Segmented, Spinner, useAction } from '../components/ui'
-import { api, type Settings as Values, type System } from '../lib/api'
+import { api, type Settings as Values, type System, type Ytdlp } from '../lib/api'
 import { bytes } from '../lib/format'
 import { getTheme, setTheme } from '../lib/theme'
 
@@ -110,10 +110,45 @@ export function Settings() {
           </Section>
 
           <Cookies present={hasCookies} onChange={setHasCookies} />
-          <p className="text-sm text-muted lg:pl-[15.5rem]">yt-dlp {system.ytdlp_version}</p>
+          <Updates />
         </>
       )}
     </div>
+  )
+}
+
+function Updates() {
+  const [status, setStatus] = useState<Ytdlp | null>(null)
+  const run = useAction()
+  const running = status?.state === 'running'
+  useEffect(() => {
+    const load = () => void api<Ytdlp>('/system/ytdlp').then(setStatus, () => {})
+    load()
+    if (!running) return
+    const timer = setInterval(load, 1500)
+    return () => clearInterval(timer)
+  }, [running])
+  if (!status) return null
+
+  const when = status.at && new Date(status.at * 1000).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <Section title="Actualizaciones">
+      <Row
+        label={`yt-dlp ${status.version}`}
+        hint={
+          <>
+            <p>Es lo que habla con YouTube. Si las descargas empiezan a fallar, actualízalo.</p>
+            <div role="status">
+              {running ? <p>Buscando e instalando la última versión…</p> : status.state === 'failed' ? <Note tone="error">{status.message}</Note> : when && <p>{`${status.message} Comprobado: ${when}.`}</p>}
+            </div>
+          </>
+        }
+      >
+        <Button busy={running} onClick={() => run(async () => setStatus(await api<Ytdlp>('/system/ytdlp/update', 'POST')))}>
+          {running ? 'Actualizando' : 'Actualizar'}
+        </Button>
+      </Row>
+    </Section>
   )
 }
 

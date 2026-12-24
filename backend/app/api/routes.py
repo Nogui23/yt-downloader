@@ -4,7 +4,6 @@ import asyncio
 import json
 import shutil
 import time
-from importlib import metadata
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -18,7 +17,7 @@ from ..core import db, settings, zipstream
 from ..core.config import get_config
 from ..core.errors import AppError
 from ..core.files import media_path
-from ..downloads import cookies, inspect, urls
+from ..downloads import cookies, inspect, release, urls
 from ..downloads.formats import DownloadOptions
 from ..worker import cleanup, groups, jobs
 
@@ -335,5 +334,15 @@ def system() -> dict[str, Any]:
         "media_used": used,
         "keep_minutes": get_config().keep_seconds / 60,
         "media_dir": str(get_config().media_dir),
-        "ytdlp_version": metadata.version("yt-dlp"),
     }
+
+
+@router.get("/system/ytdlp")
+def ytdlp_status() -> dict[str, Any]:
+    return release.status()
+
+
+@router.post("/system/ytdlp/update", status_code=202)
+def ytdlp_update() -> dict[str, Any]:
+    release.update_in_background()
+    return release.status()

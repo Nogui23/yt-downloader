@@ -123,5 +123,12 @@ export interface System {
   media_used: number
   media_dir: string
   keep_minutes: number
-  ytdlp_version: string
+}
+
+export interface Ytdlp {
+  version: string
+  state: 'idle' | 'running' | 'done' | 'failed'
+  message: string
+  /** Última comprobación, en segundos. */
+  at: number | null
 }

@@ -1,0 +1,15 @@
+[Unit]
+Description=Descargador: actualizar yt-dlp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=descargador
+Group=descargador
+EnvironmentFile=/etc/descargador/descargador.env
+WorkingDirectory=/opt/descargador/current/backend
+ExecStart=/opt/descargador/current/venv/bin/python -m app.downloads.release
+TimeoutStartSec=15min
+Nice=10
+CapabilityBoundingSet=

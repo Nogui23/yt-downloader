@@ -10,6 +10,7 @@ from typing import Any
 
 from ..core.config import BACKEND_DIR
 from ..core.errors import AppError
+from . import release
 from .urls import Target
 
 log = logging.getLogger("inspect")
@@ -46,6 +47,7 @@ def inspect(target: Target, max_age: float | None = None) -> dict[str, Any]:
             encoding="utf-8",
             timeout=90,
             cwd=BACKEND_DIR,
+            env=release.child_env(),
         )
         result = json.loads(done.stdout)
     except subprocess.TimeoutExpired:

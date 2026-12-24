@@ -1,0 +1,19 @@
+[Unit]
+Description=Descargador: web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=descargador
+Group=descargador
+EnvironmentFile=/etc/descargador/descargador.env
+WorkingDirectory=/opt/descargador/current/backend
+ExecStart=/opt/descargador/current/venv/bin/python -m app.main
+Restart=on-failure
+RestartSec=3
+# Permite usar el puerto 80 sin ser root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
