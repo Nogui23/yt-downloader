@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAmbient } from '../components/Ambient'
-import { ambientImage, Artwork, videoId } from '../components/Artwork'
+import { Cassette } from '../components/Cassette'
 import { Icon } from '../components/icons'
-import { Duration, JobTile } from '../components/Job'
-import { Button, IconButton, Note, OptionList, Segmented, Spinner, useAction, type Choice } from '../components/ui'
+import { JobSpine } from '../components/Job'
+import { Button, IconButton, Note, OptionGrid, Segmented, Spinner, useAction, type Choice } from '../components/ui'
 import { api, type AudioFormat, type Container, type Options, type Video } from '../lib/api'
 import { bytes, language } from '../lib/format'
 import { useJobs } from '../lib/jobs'
@@ -120,8 +119,6 @@ export function Download() {
 
   const drop = (url: string) => setText(splitUrls(text).filter((u) => u !== url).join('\n'))
   const recent = (jobs ?? []).slice(0, 3)
-  const light = videos[0]?.id ?? (recent[0] && videoId(recent[0].url))
-  useAmbient(light ? ambientImage(light) : null)
   const started = entries.length > 0
 
   async function paste() {
@@ -134,71 +131,71 @@ export function Download() {
   }
 
   return (
-    <div className={`mx-auto max-w-6xl ${started ? 'pt-4 md:pt-6' : recent.length ? 'pt-[9vh]' : 'pt-[24vh]'}`}>
-      <div className={started ? '' : 'mx-auto max-w-3xl text-center'}>
-        <h1 className={started ? 'sr-only' : 'display text-[2.6rem] sm:text-6xl'}>¿Qué vídeo quieres guardar?</h1>
-        <div className={`glass flex items-start gap-1 rounded-[32px] p-2.5 pl-5 text-left focus-within:outline-2 focus-within:outline-ink ${started ? '' : 'mt-8'}`}>
-          <textarea
-            ref={input}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            rows={1}
-            autoFocus
-            spellCheck={false}
-            autoCapitalize="off"
-            inputMode="url"
-            aria-label="Enlaces de YouTube"
-            placeholder="Pega aquí el enlace"
-            className="min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2 text-lg leading-7 outline-none placeholder:text-muted"
-          />
-          {text ? (
-            <IconButton icon="close" label="Borrar enlaces" onClick={() => setText('')} />
-          ) : (
-            // El navegador solo deja leer el portapapeles en HTTPS o en local.
-            'clipboard' in navigator && (
-              <Button variant="primary" onClick={paste}>
-                Pegar
-              </Button>
-            )
-          )}
+    <div className="mx-auto max-w-6xl pt-8 md:pt-12">
+      <div className="grid items-start gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:grid-rows-[auto_1fr]">
+        <div>
+          <h1 className={`wide ${started ? 'text-3xl' : 'text-[2.6rem] sm:text-6xl lg:mt-6'}`}>Pega el enlace y quédate el vídeo</h1>
+          <div className={`flex items-start gap-1 rounded-lg border-2 border-ink bg-sheet p-1.5 pl-4 focus-within:outline-2 focus-within:outline-ink ${started ? 'mt-5' : 'mt-8'}`}>
+            <textarea
+              ref={input}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              rows={1}
+              autoFocus
+              spellCheck={false}
+              autoCapitalize="off"
+              inputMode="url"
+              aria-label="Enlaces de YouTube"
+              placeholder="Enlace de YouTube"
+              className="min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2 text-lg leading-7 outline-none placeholder:text-muted"
+            />
+            {text ? (
+              <IconButton icon="close" label="Borrar enlaces" onClick={() => setText('')} />
+            ) : (
+              // El navegador solo deja leer el portapapeles en HTTPS o en local.
+              'clipboard' in navigator && (
+                <Button variant="primary" onClick={paste}>
+                  Pegar
+                </Button>
+              )
+            )}
+          </div>
+          {!started && <p className="mt-3 text-muted">Sirven vídeos y Shorts. Puedes pegar varios enlaces a la vez.</p>}
         </div>
-        {!started && <p className="mt-4 text-muted">Sirven vídeos y Shorts. Puedes pegar varios enlaces a la vez.</p>}
+
+        <section aria-label="Vista previa" aria-busy={loading} className={`lg:col-start-2 lg:row-span-2 lg:row-start-1 ${entries.length > 1 ? 'grid grid-cols-2 gap-3 sm:gap-4' : ''} ${started ? '' : 'max-lg:hidden'}`}>
+          {!started && <Cassette title="Cinta sin grabar" kind="blank" large />}
+          {entries.map((entry) => (
+            <Preview key={entry.url} entry={entry} options={options} large={entries.length === 1} onRemove={entries.length > 1 ? () => drop(entry.url) : undefined} />
+          ))}
+        </section>
+
+        {videos.length > 0 && (
+          <section aria-label="Formato" className="space-y-4 rounded-xl bg-sheet p-4 sm:p-5">
+            <FormatPicker videos={videos} options={options} onChange={change} />
+            <Button variant="primary" className="min-h-14 w-full text-lg" busy={sending} disabled={loading || !available(videos, options)} onClick={download}>
+              {videos.length > 1 ? `Descargar ${videos.length} vídeos` : 'Descargar'}
+              <Total videos={videos} options={options} />
+            </Button>
+          </section>
+        )}
       </div>
 
-      {started && (
-        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-8">
-          <section aria-label="Vista previa" aria-busy={loading} className={entries.length > 1 ? 'grid gap-x-5 gap-y-7 sm:grid-cols-2' : ''}>
-            {entries.map((entry) => (
-              <Preview key={entry.url} entry={entry} options={options} large={entries.length === 1} onRemove={entries.length > 1 ? () => drop(entry.url) : undefined} />
-            ))}
-          </section>
-          {videos.length > 0 && (
-            <section aria-label="Formato" className="panel arrive space-y-4 rounded-[28px] p-4 lg:sticky lg:top-6">
-              <FormatPicker videos={videos} options={options} onChange={change} />
-              <Button variant="primary" className="min-h-14 w-full text-lg" busy={sending} disabled={loading || !available(videos, options)} onClick={download}>
-                {videos.length > 1 ? `Descargar ${videos.length} vídeos` : 'Descargar'}
-                <Total videos={videos} options={options} />
-              </Button>
-            </section>
-          )}
-        </div>
-      )}
-
       {recent.length > 0 && !started && (
-        <section aria-labelledby="recientes" className="mt-[9vh]">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 id="recientes" className="title text-2xl">
+        <section aria-labelledby="recientes" className="mt-14">
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <h2 id="recientes" className="heading text-2xl">
               Últimas descargas
             </h2>
-            <button type="button" onClick={() => navigate('/cola')} className="min-h-11 px-1 font-semibold underline decoration-control underline-offset-4 hover:decoration-ink">
+            <button type="button" onClick={() => navigate('/cola')} className="min-h-11 shrink-0 px-1 font-bold whitespace-nowrap underline decoration-2 underline-offset-4">
               Ver todas
             </button>
           </div>
-          <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="space-y-1.5">
             {recent.map((job) => (
-              <JobTile key={job.id} job={job} />
+              <JobSpine key={job.id} job={job} />
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </div>
@@ -218,48 +215,37 @@ function Total({ videos, options }: { videos: Video[]; options: Options }) {
 }
 
 function Preview({ entry, options, large, onRemove }: { entry: Entry; options: Options; large: boolean; onRemove?: () => void }) {
-  const frame = `relative aspect-video overflow-hidden ${large ? 'rounded-3xl' : 'rounded-2xl'}`
-  if (entry.state !== 'ready')
+  if (entry.state === 'error')
     return (
-      <div className={entry.state === 'error' ? 'panel flex items-start gap-2 self-start rounded-3xl p-5' : ''}>
-        {entry.state === 'error' ? (
-          <div className="min-w-0 flex-1 space-y-2">
-            <Note tone="error">{entry.message}</Note>
-            <p className="truncate text-sm text-muted">{entry.url}</p>
-          </div>
-        ) : (
-          <>
-            <div className={`${frame} grid place-items-center bg-fill text-muted`}>
-              <Spinner className="size-8" />
-            </div>
-            <p className="mt-4 font-medium text-muted">Buscando el vídeo en YouTube…</p>
-          </>
-        )}
-        {entry.state === 'error' && onRemove && <IconButton icon="close" label="Quitar enlace" onClick={onRemove} />}
+      <div className="flex items-start gap-2 self-start rounded-xl bg-sheet p-4 max-sm:col-span-2">
+        <div className="min-w-0 flex-1 space-y-2">
+          <Note tone="error">{entry.message}</Note>
+          <p className="truncate text-sm text-muted">{entry.url}</p>
+        </div>
+        {onRemove && <IconButton icon="close" label="Quitar enlace" onClick={onRemove} />}
       </div>
+    )
+  if (entry.state === 'loading')
+    return (
+      <Cassette title="Buscando el vídeo…" kind="blank" spinning large={large}>
+        <span className="grid size-full place-items-center text-muted">
+          <Spinner className="size-8" />
+        </span>
+      </Cassette>
     )
 
   const { video } = entry
   const row = options.kind === 'video' ? resolve(video, options) : undefined
   return (
-    <article className="arrive min-w-0">
-      <div className={`${frame} shadow-[var(--shadow)]`}>
-        <Artwork id={video.id} size="large" className="size-full" />
-        {video.duration != null && <Duration seconds={video.duration} />}
-      </div>
-      <div className="relative mt-4 flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className={`title line-clamp-3 wrap-anywhere ${large ? 'text-2xl sm:text-4xl' : 'text-xl'}`}>{video.title}</h2>
-          <p className={`mt-1.5 text-muted ${large ? 'sm:text-lg' : ''}`}>{video.channel}</p>
-          {!large && row && (
-            <p className="mt-1 text-sm text-muted">
-              Se descargará en {row.quality}p{row.size ? `, ${bytes(row.size)}` : ''}
-            </p>
-          )}
+    <div className="insert min-w-0">
+      <Cassette id={video.id} title={video.title} channel={video.channel} seconds={video.duration} kind={options.kind} large={large} />
+      {onRemove && (
+        <div className="mt-1 flex min-h-11 items-center justify-between gap-2">
+          <p className="narrow text-[15px] text-muted">{row && `${row.quality}p${row.size ? `, ${bytes(row.size)}` : ''}`}</p>
+          <IconButton icon="close" label={`Quitar «${video.title}»`} onClick={onRemove} />
         </div>
-        {onRemove && <IconButton icon="close" label="Quitar vídeo" onClick={onRemove} />}
-      </div>
-    </article>
+      )}
+    </div>
   )
 }
 
@@ -279,15 +265,15 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
     return {
       value: index ? String(q) : 'max',
       label: `${q}p`,
-      detail: [index ? '' : 'La mejor', row?.fps && row.fps > 30 ? `${row.fps} fps` : ''].filter(Boolean).join(', ') || undefined,
+      detail: row?.fps && row.fps > 30 ? `${row.fps} fps` : undefined,
       size: detail({ quality: index ? q : 'max' }),
     }
   })
   const audio: Choice<AudioFormat>[] = (
     [
-      ['mp3', 'MP3', 'Funciona en todo'],
-      ['m4a', 'M4A', 'Sin convertir'],
-      ['opus', 'Opus', 'Sin convertir'],
+      ['mp3', 'MP3', 'Universal'],
+      ['m4a', 'M4A', 'Original'],
+      ['opus', 'Opus', 'Original'],
       ['flac', 'FLAC', undefined],
       ['wav', 'WAV', undefined],
     ] as const
@@ -309,7 +295,7 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
 
       {options.kind === 'video' &&
         (qualities.length ? (
-          <OptionList legend="Calidad" value={String(wanted)} onChange={(q) => onChange({ quality: q === 'max' ? 'max' : Number(q) })} options={qualities} />
+          <OptionGrid legend="Calidad" value={String(wanted)} onChange={(q) => onChange({ quality: q === 'max' ? 'max' : Number(q) })} options={qualities} />
         ) : (
           <Note tone="warn">Este vídeo no está disponible en {options.container.toUpperCase()}. Elige otro tipo de archivo en «Más opciones».</Note>
         ))}
@@ -320,7 +306,7 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
 
       {options.kind === 'audio' &&
         (available(videos, options) ? (
-          <OptionList legend="Formato" value={options.audio_format} onChange={(audio_format) => onChange({ audio_format })} options={audio} />
+          <OptionGrid legend="Formato" value={options.audio_format} onChange={(audio_format) => onChange({ audio_format })} options={audio} />
         ) : (
           <Note tone="warn">Alguno de los vídeos no tiene audio.</Note>
         ))}
@@ -333,11 +319,11 @@ function FormatPicker({ videos, options, onChange }: { videos: Video[]; options:
 
       {options.kind !== 'thumbnail' && (
         <details className="group">
-          <summary className="flex min-h-11 list-none items-center justify-between rounded-xl px-2.5 font-medium hover:bg-fill [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 list-none items-center justify-between rounded-md font-bold [&::-webkit-details-marker]:hidden">
             Más opciones
             <Icon name="chevron" className="size-5 text-muted transition-transform duration-200 group-open:rotate-180" />
           </summary>
-          <div className="space-y-5 px-2.5 pt-3 pb-1">
+          <div className="space-y-5 pt-2">
             {options.kind === 'video' && (
               <div className="space-y-2">
                 <p className="text-sm font-medium text-muted">Tipo de archivo</p>
@@ -407,7 +393,7 @@ function SubtitlePicker({ videos, options, onChange }: { videos: Video[]; option
                   type="button"
                   onClick={() => setLangs(langs.filter((l) => l !== code))}
                   aria-label={`Quitar ${tracks.get(code)?.name ?? code}`}
-                  className="flex min-h-11 items-center gap-1.5 rounded-full bg-fill px-4 font-medium"
+                  className="flex min-h-11 items-center gap-1.5 rounded-md bg-fill px-4 font-bold"
                 >
                   {tracks.get(code)?.name ?? code}
                   <Icon name="close" className="size-4" />

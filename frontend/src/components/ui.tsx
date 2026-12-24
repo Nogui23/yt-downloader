@@ -13,13 +13,13 @@ import { Icon, type IconName } from './icons'
 
 type Variant = 'primary' | 'secondary' | 'danger'
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-on-accent hover:brightness-105',
+  primary: 'bg-rec text-white hover:bg-[#b32a0b]',
   secondary: 'bg-fill text-ink hover:bg-line',
   danger: 'bg-fill text-danger hover:bg-line',
 }
 
 export const buttonClass = (variant: Variant = 'secondary', extra = '') =>
-  `inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold whitespace-nowrap transition duration-150 active:opacity-70 disabled:opacity-50 ${variants[variant]} ${extra}`
+  `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 font-bold whitespace-nowrap transition-colors duration-150 active:opacity-75 disabled:opacity-50 ${variants[variant]} ${extra}`
 
 export function Button({
   variant,
@@ -43,7 +43,7 @@ export function IconButton({ icon, label, ...props }: ButtonHTMLAttributes<HTMLB
       {...props}
       aria-label={label}
       title={label}
-      className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition duration-150 hover:bg-fill hover:text-ink active:opacity-70 disabled:opacity-45"
+      className="grid size-11 shrink-0 place-items-center rounded-md text-muted transition-colors duration-150 hover:bg-fill hover:text-ink active:opacity-70 disabled:opacity-45"
     >
       <Icon name={icon} />
     </button>
@@ -70,7 +70,8 @@ interface ChoiceProps<T> {
 
 // El botón de radio real ocupa toda la opción: teclado y lectores de pantalla funcionan sin más.
 const radio = 'absolute inset-0 size-full cursor-pointer appearance-none rounded-[inherit] outline-none'
-const focus = 'has-focus-visible:outline-2 has-focus-visible:outline-ink'
+const option =
+  'relative rounded-md bg-fill transition-colors duration-150 hover:bg-line has-checked:bg-picked has-checked:text-on-picked has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink'
 
 /** Pocas opciones cortas, en una línea. */
 export function Segmented<T extends string | number>({ legend, options, value, onChange }: ChoiceProps<T>) {
@@ -78,14 +79,11 @@ export function Segmented<T extends string | number>({ legend, options, value, o
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      <div className="flex rounded-full bg-fill p-[3px]">
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className={`relative flex min-h-11 min-w-11 flex-auto items-center justify-center rounded-full px-3 font-medium whitespace-nowrap text-muted transition duration-200 has-checked:bg-raised has-checked:font-semibold has-checked:text-ink has-checked:shadow-[0_1px_4px_rgb(0_0_0/0.18)] ${focus}`}
-          >
-            <input type="radio" name={name} className={radio} checked={option.value === value} onChange={() => onChange(option.value)} />
-            {option.label}
+      <div className="flex gap-1">
+        {options.map((o) => (
+          <label key={o.value} className={`${option} flex min-h-11 min-w-11 flex-auto items-center justify-center px-3 font-bold whitespace-nowrap`}>
+            <input type="radio" name={name} className={radio} checked={o.value === value} onChange={() => onChange(o.value)} />
+            {o.label}
           </label>
         ))}
       </div>
@@ -93,23 +91,24 @@ export function Segmented<T extends string | number>({ legend, options, value, o
   )
 }
 
-/** Opciones que conviene comparar: una por fila, con el tamaño alineado a la derecha. */
-export function OptionList<T extends string | number>({ legend, options, value, onChange }: ChoiceProps<T>) {
+/** Opciones que conviene comparar: casillas con el valor en grande y su tamaño debajo. */
+export function OptionGrid<T extends string | number>({ legend, options, value, onChange }: ChoiceProps<T>) {
   const name = useId()
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      {options.map((option) => (
-        <label key={option.value} className={`group relative flex min-h-12 items-center gap-3 rounded-xl px-2.5 transition duration-150 hover:bg-fill has-checked:bg-fill ${focus}`}>
-          <input type="radio" name={name} className={radio} checked={option.value === value} onChange={() => onChange(option.value)} />
-          <span className="grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] border-control text-transparent group-has-checked:border-accent group-has-checked:bg-accent group-has-checked:text-on-accent">
-            <Icon name="check" className="size-4" />
-          </span>
-          <span className="font-medium group-has-checked:font-semibold">{option.label}</span>
-          {option.detail && <span className="text-sm text-muted">{option.detail}</span>}
-          {option.size && <span className="ml-auto text-[15px] text-muted tabular-nums group-has-checked:text-ink">{option.size}</span>}
-        </label>
-      ))}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-1">
+        {options.map((o) => (
+          <label key={o.value} className={`${option} group flex min-h-12 flex-col justify-center gap-2 px-3 py-2.5`}>
+            <input type="radio" name={name} className={radio} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <span className="heading text-[1.35rem]">{o.label}</span>
+            {(o.size || o.detail) && <span className="narrow flex flex-wrap justify-between gap-x-2 text-[15px] text-muted tabular-nums group-has-checked:text-on-picked">
+              <span>{o.size}</span>
+              <span>{o.detail}</span>
+            </span>}
+          </label>
+        ))}
+      </div>
     </fieldset>
   )
 }
@@ -154,9 +153,9 @@ export function Confirm({
         event.preventDefault()
         onClose()
       }}
-      className="glass arrive fixed m-auto w-[min(26rem,calc(100vw-2rem))] rounded-[30px] p-6 text-ink"
+      className="insert fixed m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl bg-sheet p-6 text-ink"
     >
-      <h2 id={id} className="title text-2xl">
+      <h2 id={id} className="heading text-2xl">
         {title}
       </h2>
       <div className="mt-2">{children}</div>
@@ -187,10 +186,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex justify-center md:bottom-8">
         {toast && (
-          <div key={toast.id} className="glass arrive flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-3 font-medium">
-            <span className={`grid size-7 shrink-0 place-items-center rounded-full ${toast.error ? 'text-danger' : 'bg-accent text-on-accent'}`}>
-              <Icon name={toast.error ? 'alert' : 'check'} className="size-[18px]" />
-            </span>
+          <div key={toast.id} className="shell insert flex items-center gap-2.5 rounded-lg px-4 py-3 font-bold">
+            <Icon name={toast.error ? 'alert' : 'check'} />
             {toast.text}
           </div>
         )}

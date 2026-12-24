@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { useAmbient } from '../components/Ambient'
-import { ambientImage, videoId } from '../components/Artwork'
-import { JobRow, JobTile } from '../components/Job'
+import { Cassette } from '../components/Cassette'
+import { JobSpine, JobTape } from '../components/Job'
 import { Button, buttonClass, Confirm, Spinner, useAction } from '../components/ui'
 import { api, type Job } from '../lib/api'
 import { useJobs } from '../lib/jobs'
@@ -15,8 +14,6 @@ export function Queue() {
   const running = (jobs ?? []).filter((j) => j.status === 'running').reverse()
   const queued = (jobs ?? []).filter((j) => j.status === 'queued').reverse()
   const finished = (jobs ?? []).filter((j) => !['running', 'queued'].includes(j.status))
-  const light = running[0] ?? jobs?.[0]
-  useAmbient(light ? ambientImage(videoId(light.url)) : null)
 
   if (!jobs)
     return (
@@ -26,9 +23,10 @@ export function Queue() {
     )
   if (!jobs.length)
     return (
-      <div className="mx-auto max-w-xl pt-[26vh] text-center">
-        <h1 className="display text-4xl sm:text-5xl">La cola está vacía</h1>
-        <p className="mt-4 text-lg text-muted">Aquí verás cómo avanza cada descarga.</p>
+      <div className="mx-auto grid max-w-5xl items-center gap-10 pt-10 md:grid-cols-2 md:pt-20">
+        <div>
+        <h1 className="wide text-5xl">La cola está vacía</h1>
+        <p className="mt-4 text-lg text-muted">Cada descarga aparecerá aquí como una cinta que se va llenando.</p>
         <a
           href="/"
           className={buttonClass('primary', 'mt-7')}
@@ -39,16 +37,18 @@ export function Queue() {
         >
           Descargar un vídeo
         </a>
+        </div>
+        <Cassette title="Cinta sin grabar" kind="blank" large />
       </div>
     )
 
   return (
     <div className="mx-auto max-w-5xl space-y-12 pt-8 md:pt-12">
-      <h1 className="display text-5xl">Cola</h1>
+      <h1 className="wide text-5xl">Cola</h1>
       {running.length > 0 && (
-        <section aria-label="Descargando ahora" className={`grid gap-x-6 gap-y-8 ${running.length > 1 ? 'sm:grid-cols-2' : 'max-w-3xl'}`}>
+        <section aria-label="Descargando ahora" className={`grid gap-x-6 gap-y-8 ${running.length > 1 ? 'md:grid-cols-2' : ''}`}>
           {running.map((job) => (
-            <JobTile key={job.id} job={job} large />
+            <JobTape key={job.id} job={job} solo={running.length === 1} />
           ))}
         </section>
       )}
@@ -76,12 +76,12 @@ function List({ title, jobs, action }: { title: string; jobs: Job[]; action?: Re
   return (
     <section aria-label={title}>
       <div className="mb-3 flex min-h-11 items-center justify-between">
-        <h2 className="title text-2xl">{title}</h2>
+        <h2 className="heading text-2xl">{title}</h2>
         {action}
       </div>
-      <ul className="panel divide-y divide-line rounded-[28px] px-4 sm:px-5">
+      <ul className="space-y-1.5">
         {jobs.map((job) => (
-          <JobRow key={job.id} job={job} />
+          <JobSpine key={job.id} job={job} />
         ))}
       </ul>
     </section>

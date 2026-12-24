@@ -25,21 +25,22 @@ export function Access({ configured, onDone }: { configured: boolean; onDone: ()
 
   return (
     <main className="grid min-h-dvh place-items-center p-4">
-      <form onSubmit={submit} className="glass w-full max-w-sm space-y-5 rounded-[36px] p-7 sm:p-9">
+      <form onSubmit={submit} className="kind-video w-full max-w-md space-y-5 overflow-hidden rounded-xl bg-sheet px-6 pb-7 sm:px-8">
+        <div aria-hidden="true" className="stripes -mx-8 h-16" />
         <div>
-          <h1 className="display text-4xl">{configured ? 'Descargador' : 'Crea tu contraseña'}</h1>
+          <h1 className="wide text-4xl">{configured ? 'Descargador' : 'Crea tu contraseña'}</h1>
           <p className="mt-3 text-muted">
             {configured ? 'Escribe tu contraseña para entrar.' : 'El código aparece al terminar la instalación en el servidor.'}
           </p>
         </div>
         {!configured && (
           <label className="block space-y-1.5">
-            <span className="font-medium">Código de instalación</span>
+            <span className="font-bold">Código de instalación</span>
             <input name="code" required autoFocus autoComplete="one-time-code" autoCapitalize="characters" className="field w-full" />
           </label>
         )}
         <label className="block space-y-1.5">
-          <span className="font-medium">Contraseña</span>
+          <span className="font-bold">Contraseña</span>
           <input
             name="password"
             type="password"
@@ -52,7 +53,7 @@ export function Access({ configured, onDone }: { configured: boolean; onDone: ()
         </label>
         {!configured && (
           <label className="block space-y-1.5">
-            <span className="font-medium">Repite la contraseña</span>
+            <span className="font-bold">Repite la contraseña</span>
             <input name="repeat" type="password" required autoComplete="new-password" className="field w-full" />
           </label>
         )}

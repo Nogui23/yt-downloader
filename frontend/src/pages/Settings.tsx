@@ -6,9 +6,9 @@ import { getTheme, setTheme } from '../lib/theme'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
-      <h2 className="title mb-3 text-2xl">{title}</h2>
-      <div className="panel divide-y divide-line rounded-[28px] px-5">{children}</div>
+    <section className="grid gap-x-10 gap-y-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <h2 className="heading text-2xl lg:pt-4">{title}</h2>
+      <div className="divide-y divide-line rounded-xl bg-sheet px-5">{children}</div>
     </section>
   )
 }
@@ -17,7 +17,7 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
       <div className="min-w-0 flex-1 basis-60">
-        <p className="font-medium">{label}</p>
+        <p className="font-bold">{label}</p>
         {hint && <div className="mt-0.5 text-[15px] leading-snug text-muted wrap-anywhere">{hint}</div>}
       </div>
       {children}
@@ -54,8 +54,8 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
 
   const used = system ? 1 - system.disk_free / system.disk_total : 0
   return (
-    <div className="mx-auto max-w-3xl space-y-10 pt-8 md:pt-12">
-      <h1 className="display text-5xl">Ajustes</h1>
+    <div className="mx-auto max-w-5xl space-y-8 pt-8 md:pt-12">
+      <h1 className="wide mb-10 text-5xl">Ajustes</h1>
       {error && <Note tone="error">{error}</Note>}
       {!values && !error && <Spinner className="size-6" />}
       {values && system && (
@@ -63,11 +63,11 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
           <Section title="Espacio en disco">
             <div className="py-5">
               <p className="flex flex-wrap items-baseline justify-between gap-x-6">
-                <span className="title text-3xl">{bytes(system.disk_free)} libres</span>
+                <span className="wide text-[1.7rem] sm:text-4xl">{bytes(system.disk_free)} libres</span>
                 <span className="text-muted">de {bytes(system.disk_total)}</span>
               </p>
-              <div role="meter" aria-label="Disco ocupado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} className="mt-4 h-3 overflow-hidden rounded-full bg-track">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${used * 100}%` }} />
+              <div role="meter" aria-label="Disco ocupado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} className="mt-4 h-5 overflow-hidden rounded-[3px] bg-fill">
+                <div className="h-full bg-rec" style={{ width: `${used * 100}%` }} />
               </div>
             </div>
             <Row label="Tus descargas" hint={system.media_dir}>
@@ -111,7 +111,7 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
 
           <Cookies present={hasCookies} onChange={setHasCookies} />
           <PasswordForm onLogout={() => run(() => api('/logout', 'POST')).then((ok) => ok && onLogout())} />
-          <p className="text-sm text-muted">yt-dlp {system.ytdlp_version}</p>
+          <p className="text-sm text-muted lg:pl-[15.5rem]">yt-dlp {system.ytdlp_version}</p>
         </>
       )}
     </div>
@@ -180,11 +180,11 @@ function PasswordForm({ onLogout }: { onLogout: () => void }) {
     <Section title="Acceso">
       <form onSubmit={submit} className="grid gap-4 py-5 sm:grid-cols-2">
         <label className="block space-y-1.5">
-          <span className="font-medium">Contraseña actual</span>
+          <span className="font-bold">Contraseña actual</span>
           <input name="current" type="password" required autoComplete="current-password" className="field w-full" />
         </label>
         <label className="block space-y-1.5">
-          <span className="font-medium">Contraseña nueva</span>
+          <span className="font-bold">Contraseña nueva</span>
           <input name="new" type="password" required minLength={8} autoComplete="new-password" className="field w-full" />
         </label>
         <Button type="submit" className="sm:justify-self-start">

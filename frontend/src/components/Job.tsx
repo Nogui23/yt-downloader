@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react'
 import { api, type Job } from '../lib/api'
-import { bytes, describe, duration, language, remaining } from '../lib/format'
-import { Artwork, Reveal, videoId } from './Artwork'
+import { bytes, describe, language, remaining } from '../lib/format'
+import { Artwork, videoId } from './Artwork'
+import { Cassette, Reels } from './Cassette'
 import { Icon } from './icons'
 import { buttonClass, IconButton, Note, useAction } from './ui'
 
@@ -15,142 +17,99 @@ const stages: Record<NonNullable<Job['stage']>, string> = {
 
 const isActive = (job: Job) => job.status === 'queued' || job.status === 'running'
 
-function useJobActions(job: Job) {
+/** Cuánta cinta ha pasado: al terminar de bajar, toda, aunque quede procesar. */
+function position(job: Job): number {
+  if (job.status === 'done') return 1
+  if (job.status !== 'running') return 0
+  return job.stage === 'downloading' || job.stage === 'preparing' ? (job.progress ?? 0) : 1
+}
+
+function headline(job: Job): string {
+  if (job.status === 'running') return job.stage === 'downloading' && job.progress != null ? `${Math.floor(job.progress * 100)} %` : stages[job.stage ?? 'preparing']
+  if (job.status === 'done') return job.file ? bytes(job.file.size) : 'Archivo borrado'
+  return { queued: 'En espera', failed: 'Ha fallado', canceled: 'Cancelado' }[job.status]
+}
+
+function Actions({ job }: { job: Job }) {
   const run = useAction()
   const act = (path: string, method: string) => () => void run(() => api(`/jobs/${job.id}${path}`, method))
-  return { cancel: act('/cancel', 'POST'), retry: act('/retry', 'POST'), remove: act('', 'DELETE') }
-}
-
-function CancelButton({ job, onClick }: { job: Job; onClick: () => void }) {
-  return <IconButton icon="close" label="Cancelar descarga" disabled={job.stage === 'canceling' || job.stage === 'saving'} onClick={onClick} />
-}
-
-function SaveLinks({ job, primary }: { job: Job; primary?: boolean }) {
-  if (!job.file) return null
   return (
     <>
-      <a href={`/api/media/${job.media_id}/file`} download className={buttonClass(primary ? 'primary' : 'secondary')}>
-        <Icon name="download" />
-        Guardar en mi ordenador
-      </a>
-      {job.file.sidecars.map((name, index) => (
-        <a key={name} href={`/api/media/${job.media_id}/sidecars/${index}`} download className={buttonClass()}>
-          <Icon name="download" />
-          {name.endsWith('.srt') ? `Subtítulos en ${language(name.split('.').at(-2) ?? '').toLowerCase()}` : 'Miniatura'}
-        </a>
-      ))}
+      {isActive(job) ? (
+        <IconButton icon="close" label="Cancelar descarga" disabled={job.stage === 'canceling' || job.stage === 'saving'} onClick={act('/cancel', 'POST')} />
+      ) : (
+        <>
+          {job.status !== 'done' && <IconButton icon="retry" label="Reintentar" onClick={act('/retry', 'POST')} />}
+          <IconButton icon="close" label="Quitar de la lista" onClick={act('', 'DELETE')} />
+        </>
+      )}
     </>
   )
 }
 
-/** Descarga con protagonismo: la imagen es la barra de progreso. */
-export function JobTile({ job, large = false }: { job: Job; large?: boolean }) {
-  const actions = useJobActions(job)
-  const id = videoId(job.url)
-  const running = job.status === 'running'
-  const measured = running && job.stage === 'downloading' ? job.progress : null
-  const headline = measured != null ? `${Math.floor(measured * 100)} %` : running ? stages[job.stage ?? 'preparing'] : job.status === 'queued' ? 'En espera' : null
-
+/** Lo que se está descargando: la cinta entera. */
+export function JobTape({ job, solo }: { job: Job; solo: boolean }) {
+  const facts = [job.total ? `${bytes(job.downloaded)} de ${bytes(job.total)}` : '', job.speed ? `${bytes(job.speed)}/s` : '', job.eta ? `Quedan ${remaining(job.eta)}` : ''].filter(Boolean)
   return (
-    <article aria-label={job.title} className="min-w-0">
-      <div className={`relative aspect-video overflow-hidden bg-black shadow-[var(--shadow)] ${large ? 'rounded-3xl' : 'rounded-2xl'}`}>
-        {isActive(job) ? (
-          <Reveal id={id} size={large ? 'large' : 'small'} progress={measured} busy={running} label={`Progreso de ${job.title}`} />
-        ) : (
-          <Artwork id={id} size={large ? 'large' : 'small'} className={`size-full ${job.status === 'done' ? '' : 'opacity-60 grayscale'}`} />
-        )}
-        {headline && (
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-black/90 via-black/50 to-transparent px-4 pt-20 pb-3 text-white">
-            <span className={`title tabular-nums ${large ? 'text-3xl sm:text-4xl' : 'text-2xl'}`}>{headline}</span>
-            {measured != null && job.eta != null && <span className="pb-0.5 text-sm tabular-nums">quedan {remaining(job.eta)}</span>}
-          </div>
-        )}
-      </div>
-      <div className="relative mt-3 flex items-start gap-1">
-        <div className="min-w-0 flex-1">
-          <h3 className="line-clamp-2 leading-snug font-semibold wrap-anywhere">{job.title}</h3>
-          <p className="mt-0.5 text-sm text-muted tabular-nums">
-            {measured != null && job.total
-              ? `${bytes(job.downloaded)} de ${bytes(job.total)}${job.speed ? `, a ${bytes(job.speed)}/s` : ''}`
-              : job.status === 'canceled'
-                ? 'Cancelado'
-                : `${describe(job.options)}${job.file ? `, ${bytes(job.file.size)}` : ''}`}
-          </p>
+    <div className={`min-w-0 ${solo ? 'grid items-end gap-x-10 md:grid-cols-[1.2fr_1fr]' : ''}`}>
+      <Cassette id={videoId(job.url)} title={job.title} channel={job.channel} seconds={job.duration} kind={job.options.kind} progress={position(job)} spinning progressLabel={`Progreso de ${job.title}`} large />
+      <div className={`mt-4 flex items-center gap-4 ${solo ? 'md:flex-wrap' : ''}`}>
+        <p className={`wide min-w-0 text-4xl tabular-nums sm:text-5xl ${solo ? 'md:w-full md:text-6xl' : ''}`}>{headline(job)}</p>
+        <div className="narrow min-w-0 flex-1 text-[15px] leading-snug text-muted tabular-nums">
+          {facts.map((fact) => (
+            <p key={fact}>{fact}</p>
+          ))}
         </div>
-        {isActive(job) && <CancelButton job={job} onClick={actions.cancel} />}
-        {(job.status === 'failed' || job.status === 'canceled') && <IconButton icon="retry" label="Reintentar" onClick={actions.retry} />}
-        {job.file && (
-          <a
-            href={`/api/media/${job.media_id}/file`}
-            download
-            aria-label={`Guardar «${job.title}» en mi ordenador`}
-            title="Guardar en mi ordenador"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition hover:brightness-105 active:opacity-70"
-          >
-            <Icon name="download" />
-          </a>
-        )}
+        <Actions job={job} />
       </div>
-      {job.error && (
-        <div className="mt-2">
-          <Note tone="error">{job.error}</Note>
-        </div>
-      )}
-    </article>
+    </div>
   )
 }
 
-/** Una línea de la cola: en espera o terminada. */
-export function JobRow({ job }: { job: Job }) {
-  const actions = useJobActions(job)
-  const state =
-    job.status === 'queued'
-      ? 'En espera'
-      : job.status === 'canceled'
-        ? 'Cancelado'
-        : job.status === 'done'
-          ? job.file
-            ? bytes(job.file.size)
-            : 'El archivo ya no está en el servidor'
-          : null
+/** Una cinta vista de lomo, para apilarlas. */
+export function JobSpine({ job }: { job: Job }) {
+  const active = job.status === 'running'
   return (
-    <li className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-3 py-4">
-      <div className="relative aspect-video w-24 shrink-0 self-start overflow-hidden rounded-xl sm:w-40">
-        <Artwork id={videoId(job.url)} className={`size-full ${job.status === 'done' ? '' : 'opacity-60 grayscale'}`} />
-        {job.duration != null && <Duration seconds={job.duration} />}
+    <li className={`shell kind-${job.options.kind} flex flex-wrap items-stretch rounded-lg p-1.5`}>
+      <div className="paper flex min-w-0 flex-1 basis-64 items-stretch overflow-hidden rounded-[4px]">
+        <span aria-hidden="true" className="w-3 shrink-0" style={{ background: 'var(--kind)' }} />
+        <Artwork id={videoId(job.url)} className={`aspect-video w-24 shrink-0 self-center sm:w-32 ${job.status === 'failed' || job.status === 'canceled' ? 'opacity-60 grayscale' : ''}`} />
+        <div className="min-w-0 flex-1 self-center px-3 py-2.5 sm:px-4">
+          <h3 className="heading line-clamp-2 text-[17px] wrap-anywhere">{job.title}</h3>
+          <p className="narrow mt-1 text-[15px] text-muted">{describe(job.options)}</p>
+          {job.error && <Spaced tone="error">{job.error}</Spaced>}
+          {job.warning && <Spaced tone="warn">{job.warning}</Spaced>}
+        </div>
       </div>
-      <div className="min-w-0 flex-1">
-        <h3 className="line-clamp-2 leading-snug font-semibold wrap-anywhere">{job.title}</h3>
-        {job.channel && <p className="truncate text-sm text-muted">{job.channel}</p>}
-        <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted tabular-nums">
-          <span>{describe(job.options)}</span>
-          {state && <span>{state}</span>}
-        </p>
-        {job.error && (
-          <div className="mt-1.5">
-            <Note tone="error">{job.error}</Note>
-          </div>
+      <div className="flex min-h-14 items-center gap-2 pl-3 max-sm:w-full sm:w-72 sm:pl-4">
+        {active && <Reels progress={position(job)} spinning label={`Progreso de ${job.title}`} className="w-28 shrink-0" />}
+        <span className="narrow min-w-20 flex-1 font-bold tabular-nums">{headline(job)}</span>
+        {job.file && (
+          <a href={`/api/media/${job.media_id}/file`} download className={buttonClass('primary')}>
+            <Icon name="download" />
+            Guardar<span className="sr-only"> «{job.title}» en mi ordenador</span>
+          </a>
         )}
-        {job.warning && (
-          <div className="mt-1.5">
-            <Note tone="warn">{job.warning}</Note>
-          </div>
-        )}
+        <Actions job={job} />
       </div>
-      <div className="-mt-2 -mr-2 flex shrink-0 flex-col self-start sm:order-last sm:m-0 sm:flex-row sm:self-center">
-        {job.status === 'queued' && <CancelButton job={job} onClick={actions.cancel} />}
-        {(job.status === 'failed' || job.status === 'canceled') && <IconButton icon="retry" label="Reintentar" onClick={actions.retry} />}
-        {!isActive(job) && <IconButton icon="close" label="Quitar de la lista" onClick={actions.remove} />}
-      </div>
-      {job.file && (
-        <div className="flex w-full flex-wrap gap-2 max-sm:*:flex-1 lg:w-auto">
-          <SaveLinks job={job} />
+      {job.file && job.file.sidecars.length > 0 && (
+        <div className="flex w-full flex-wrap gap-1.5 pt-1.5">
+          {job.file.sidecars.map((name, index) => (
+            <a key={name} href={`/api/media/${job.media_id}/sidecars/${index}`} download className={buttonClass()}>
+              <Icon name="download" />
+              {name.endsWith('.srt') ? `Subtítulos en ${language(name.split('.').at(-2) ?? '').toLowerCase()}` : 'Miniatura'}
+            </a>
+          ))}
         </div>
       )}
     </li>
   )
 }
 
-export function Duration({ seconds }: { seconds: number }) {
-  return <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums">{duration(seconds)}</span>
+function Spaced({ tone, children }: { tone: 'error' | 'warn'; children: ReactNode }) {
+  return (
+    <div className="mt-1.5">
+      <Note tone={tone}>{children}</Note>
+    </div>
+  )
 }

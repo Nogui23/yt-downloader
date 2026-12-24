@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Ambient } from './components/Ambient'
 import { Icon, type IconName } from './components/icons'
 import { Button, Spinner, ToastProvider } from './components/ui'
 import { api, setUnauthorizedHandler } from './lib/api'
@@ -17,15 +16,6 @@ const sections: { path: string; label: string; icon: IconName }[] = [
 ]
 
 export function App() {
-  return (
-    <>
-      <Ambient />
-      <Gate />
-    </>
-  )
-}
-
-function Gate() {
   const [session, setSession] = useState<{ configured: boolean; authenticated: boolean } | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => {
@@ -70,9 +60,9 @@ function Shell({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      {/* Cápsula flotante: abajo en el móvil, a un lado en pantallas anchas. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex justify-center md:inset-y-0 md:right-auto md:left-5 md:items-center">
-        <nav aria-label="Secciones" className="glass pointer-events-auto flex gap-1 rounded-[32px] p-1.5 md:flex-col">
+      {/* El lomo de la aplicación: a la izquierda en pantallas anchas, abajo en el móvil. */}
+      <div className="shell fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:inset-y-0 md:right-auto md:flex md:w-24 md:flex-col md:pb-0">
+        <nav aria-label="Secciones" className="flex md:flex-col">
           {sections.map((section) => (
             <a
               key={section.path}
@@ -83,12 +73,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
                 event.preventDefault()
                 navigate(section.path)
               }}
-              className="relative flex h-14 w-24 flex-col items-center justify-center gap-1 rounded-[26px] text-xs font-semibold text-muted transition duration-200 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink md:h-16 md:w-20"
+              className="relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[13px] font-bold text-muted transition-colors duration-150 hover:text-white focus-visible:-outline-offset-4 aria-[current]:bg-rec aria-[current]:text-white md:h-20 md:flex-none"
             >
               <Icon name={section.icon} className="size-6" />
               {section.label}
               {section.path === '/cola' && active > 0 && (
-                <span className="absolute top-1 left-1/2 ml-2 min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] leading-[18px] font-bold text-on-accent">
+                <span className="absolute top-2 left-1/2 ml-2.5 min-w-5 rounded-[4px] bg-white px-1 text-center text-xs leading-5 font-extrabold text-shell">
                   {active}
                   <span className="sr-only"> pendientes</span>
                 </span>
@@ -96,10 +86,13 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             </a>
           ))}
         </nav>
+        <p aria-hidden="true" className="wide mt-auto hidden rotate-180 self-center pt-6 text-4xl whitespace-nowrap [writing-mode:vertical-rl] md:block md:[@media(max-height:560px)]:hidden">
+          Descargador
+        </p>
       </div>
-      <main className="px-4 pt-[env(safe-area-inset-top)] pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 md:pr-8 md:pb-16 md:pl-34">
+      <main className="px-4 pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pr-10 md:pb-16 md:pl-34">
         {!connected && (
-          <p role="status" className="glass mx-auto mt-4 flex w-fit items-center gap-2.5 rounded-full px-5 py-2.5 font-medium">
+          <p role="status" className="mt-4 flex w-fit items-center gap-2.5 rounded-lg bg-sheet px-4 py-3 font-bold">
             <Spinner /> Sin conexión con el servidor. Reconectando…
           </p>
         )}
