@@ -8,5 +8,6 @@ __pycache__/
 *.log
 cookies.txt
 dist/
+dist-demo/
 .data-pruebas/
 descargador.tar.gz

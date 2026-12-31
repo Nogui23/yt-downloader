@@ -8,6 +8,7 @@ import { api, type AudioFormat, type Container, type Options, type Playlist, typ
 import { bytes, language } from '../lib/format'
 import { useJobs } from '../lib/jobs'
 import { navigate } from '../lib/router'
+import { DemoExamples } from '../lib/server'
 
 type Entry = { url: string; state: 'loading' } | { url: string; state: 'ready'; video: Video } | { url: string; state: 'playlist'; playlist: Playlist } | { url: string; state: 'error'; message: string }
 
@@ -180,6 +181,7 @@ export function Download() {
             )}
           </div>
           {!started && <p className="mt-3 text-muted">Sirven vídeos, Shorts y playlists. Puedes pegar varios enlaces a la vez. Cada descarga espera {Math.round(keep / 60)} min a que la guardes y luego se borra.</p>}
+          {DemoExamples && !started && <DemoExamples onPick={setText} />}
         </div>
 
         <section aria-label="Vista previa" aria-busy={loading} className={`lg:col-start-2 lg:row-span-2 lg:row-start-1 ${entries.length > 1 ? 'grid grid-cols-2 gap-3 sm:gap-4' : ''} ${started ? '' : 'max-lg:hidden'}`}>

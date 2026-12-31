@@ -299,3 +299,18 @@ En Windows, los datos están en la carpeta `.data`.
 - **«No hay espacio suficiente».** Amplía el disco desde el host con `pct resize 120 rootfs +20G` o baja la reserva en Ajustes.
 - **Una descarga pesada va lenta al final.** Unir vídeo y audio depende del disco, no del procesador.
 - **Una exportación tarda mucho.** El corte preciso vuelve a codificar el vídeo. Prueba el rápido, un tamaño menor o la gráfica.
+
+## Demo estática
+
+Una versión para enseñar el proyecto en internet: la misma interfaz, con el servidor simulado en el navegador. Usa vídeos de ejemplo propios y no se conecta a YouTube, así que se puede publicar sin exponer tu servidor. **La aplicación de verdad no debe publicarse**, porque no tiene contraseña.
+
+```powershell
+cd frontend
+npm run build:demo
+```
+
+Crea `frontend/dist-demo`. Sirve cualquier alojamiento de archivos estáticos, siempre en la raíz de un dominio o subdominio. En Vercel, elige `frontend` como carpeta raíz: el resto lo configura `vercel.json`.
+
+La dirección para buscadores y redes es `https://yt-downloader.asiernogues.com`. Para usar otra, define `DEMO_URL` antes de compilar.
+
+La demo está en `frontend/src/demo` y sustituye a `frontend/src/lib/server.ts`, por donde pasa todo lo que se pide al servidor.

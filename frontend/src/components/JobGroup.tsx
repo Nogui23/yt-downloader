@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Job } from '../lib/api'
 import { bytes, describe } from '../lib/format'
+import { fileUrl } from '../lib/server'
 import { Reels } from './Cassette'
 import { Expiry } from './Expiry'
 import { Icon } from './icons'
@@ -85,7 +86,7 @@ export function JobGroup({ jobs }: { jobs: Job[] }) {
         )}
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:*:flex-auto">
           {saved.length > 0 && (
-            <a href={`/api/groups/${group.id}/zip`} download className={buttonClass(active ? 'secondary' : 'primary')}>
+            <a href={fileUrl(`/groups/${group.id}/zip`)} download={`${group.title}.zip`} className={buttonClass(active ? 'secondary' : 'primary')}>
               <Icon name="download" />
               Guardar ZIP<span className="sr-only"> de «{group.title}» en mi ordenador</span>
             </a>

@@ -1,3 +1,5 @@
+import { request } from './server'
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -11,7 +13,7 @@ export async function api<T = void>(path: string, method = 'GET', body?: unknown
   const form = body instanceof FormData
   let response: Response
   try {
-    response = await fetch(`/api${path}`, {
+    response = await request(path, {
       method,
       signal,
       headers: { 'X-Requested-With': 'dyt', ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },

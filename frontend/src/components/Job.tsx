@@ -3,6 +3,7 @@ import { api, type Job } from '../lib/api'
 import { bytes, describe, language, remaining } from '../lib/format'
 import { useServerTime } from '../lib/jobs'
 import { follow } from '../lib/router'
+import { fileUrl } from '../lib/server'
 import { Artwork, videoId } from './Artwork'
 import { Cassette, Reels } from './Cassette'
 import { Expiry } from './Expiry'
@@ -137,7 +138,7 @@ export const JobSpine = memo(function JobSpine({ job, inside = false }: { job: J
           </a>
         )}
         {job.file && (
-          <a href={`/api/media/${job.media_id}/file`} download className={buttonClass('primary', 'max-sm:order-1 max-sm:flex-1')}>
+          <a href={fileUrl(`/media/${job.media_id}/file`)} download={job.file.name} className={buttonClass('primary', 'max-sm:order-1 max-sm:flex-1')}>
             <Icon name="download" />
             Guardar<span className="sr-only"> «{job.title}» en mi ordenador</span>
           </a>
@@ -148,7 +149,7 @@ export const JobSpine = memo(function JobSpine({ job, inside = false }: { job: J
       {job.file && job.file.sidecars.length > 0 && (
         <div className="flex w-full flex-wrap gap-1.5 pt-1.5">
           {job.file.sidecars.map((name, index) => (
-            <a key={name} href={`/api/media/${job.media_id}/sidecars/${index}`} download className={buttonClass()}>
+            <a key={name} href={fileUrl(`/media/${job.media_id}/sidecars/${index}`)} download={name} className={buttonClass()}>
               <Icon name="download" />
               {name.endsWith('.srt') ? `Subtítulos en ${language(name.split('.').at(-2) ?? '').toLowerCase()}` : 'Miniatura'}
             </a>

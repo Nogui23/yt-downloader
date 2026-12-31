@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
+import { fileUrl, thumbnails } from '../lib/server'
 import { Icon } from './icons'
-
-const SIZES = { small: ['hqdefault'], large: ['maxresdefault', 'hq720', 'hqdefault'] }
 
 export const videoId = (url: string) => (URL.canParse(url) ? (new URL(url).searchParams.get('v') ?? '') : '')
 
 /** Miniatura 16:9: la pequeña es 4:3 y el recorte le quita las bandas.
  *  YouTube no siempre tiene la grande: se va probando con la siguiente. */
-export function Artwork({ id, own, size = 'small', className = '' }: { id: string; /** Imagen del propio archivo, para lo que sale del editor. */ own?: string | null; size?: keyof typeof SIZES; className?: string }) {
+export function Artwork({ id, own, size = 'small', className = '' }: { id: string; /** Imagen del propio archivo, para lo que sale del editor. */ own?: string | null; size?: 'small' | 'large'; className?: string }) {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => setAttempt(0), [id, own, size])
-  const sources = [...(own ? [`/api/media/${own}/thumbnail`] : []), ...(id ? SIZES[size].map((name) => `https://i.ytimg.com/vi/${id}/${name}.jpg`) : [])]
+  const sources = [...(own ? [fileUrl(`/media/${own}/thumbnail`)] : []), ...(id ? thumbnails(id, size) : [])]
   const source = sources[attempt]
   if (!source)
     return (

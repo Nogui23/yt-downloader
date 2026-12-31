@@ -3,6 +3,7 @@ import { Icon, type IconName } from './components/icons'
 import { Spinner, ToastProvider } from './components/ui'
 import { connectJobs, useJobs } from './lib/jobs'
 import { navigate, usePath } from './lib/router'
+import { DemoNotice } from './lib/server'
 import { Download } from './pages/Download'
 import { Queue } from './pages/Queue'
 import { Editor } from './pages/Editor'
@@ -69,6 +70,7 @@ function Shell() {
       <main
         className={`pt-[env(safe-area-inset-top)] ${editing ? 'px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pr-4 md:pl-28 lg:flex lg:h-dvh lg:flex-col lg:pb-4' : 'px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pr-10 md:pb-16 md:pl-34'}`}
       >
+        {DemoNotice && !editing && <DemoNotice />}
         {!connected && (
           <p role="status" className="mt-4 flex w-fit items-center gap-2.5 rounded-lg bg-sheet px-4 py-3 font-bold">
             <Spinner /> Sin conexión con el servidor. Reconectando…

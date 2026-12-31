@@ -23,6 +23,7 @@ export function usePath() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => location.pathname,
+    // Un alojamiento estático puede añadir una barra al final.
+    () => location.pathname.replace(/(.)\/$/, '$1'),
   )
 }

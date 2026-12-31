@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, type Job } from '../lib/api'
+import { fileUrl } from '../lib/server'
 import { Artwork, videoId } from './Artwork'
 import { Icon } from './icons'
 import { buttonClass, IconButton, Note } from './ui'
@@ -11,7 +12,7 @@ export function Player({ job, onClose }: { job: Job; onClose: () => void }) {
   const [failed, setFailed] = useState(false)
   // Si caduca con el reproductor abierto, lo que ya se está viendo no debe desaparecer.
   const [media] = useState(job.media_id)
-  const source = `/api/media/${media}/play`
+  const source = fileUrl(`/media/${media}/play`)
 
   useEffect(() => {
     const element = dialog.current
@@ -52,7 +53,7 @@ export function Player({ job, onClose }: { job: Job; onClose: () => void }) {
       {failed ? (
         <div className="paper grid justify-items-start gap-4 p-6">
           <Note tone="error">Este navegador no puede reproducir el archivo. Guárdalo y ábrelo con otro programa, como VLC.</Note>
-          <a href={`/api/media/${media}/file`} download className={buttonClass('primary')}>
+          <a href={fileUrl(`/media/${media}/file`)} download={job.file?.name ?? true} className={buttonClass('primary')}>
             <Icon name="download" />
             Guardar
           </a>

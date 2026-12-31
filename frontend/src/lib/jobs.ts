@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Job } from './api'
+import { openEvents, type Events } from './server'
 
 /** Copia local de la cola, alimentada por SSE. */
 interface State {
@@ -14,7 +15,7 @@ interface State {
 }
 
 let state: State = { jobs: null, connected: true, offset: 0, keep: 900, outdated: false }
-let source: EventSource | null = null
+let source: Events | null = null
 let retry: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
 
@@ -25,7 +26,7 @@ function set(next: Partial<State>) {
 
 export function connectJobs() {
   const open = () => {
-    source = new EventSource('/api/events')
+    source = openEvents()
     source.addEventListener('snapshot', (event) => {
       const { now, keep, outdated, jobs } = JSON.parse(event.data) as { now: number; keep: number; outdated?: boolean; jobs: Job[] }
       set({ jobs, connected: true, keep, outdated: outdated ?? true, offset: now * 1000 - Date.now() })

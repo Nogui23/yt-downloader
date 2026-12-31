@@ -13,6 +13,7 @@ import { duration as clock, remaining } from '../lib/format'
 import { useJobs } from '../lib/jobs'
 import { Playback, usePlayback } from '../lib/playback'
 import { follow } from '../lib/router'
+import { fileUrl, request } from '../lib/server'
 
 interface Opened {
   media: Media[]
@@ -85,7 +86,7 @@ function useAutosave(id: string, project: Project): [Saving, string] {
     const flush = () => {
       if (latest.current === saved.current) return
       saved.current = latest.current
-      void fetch(`/api/edit/${id}`, { method: 'PUT', keepalive: true, headers: { 'X-Requested-With': 'dyt', 'Content-Type': 'application/json' }, body: JSON.stringify(latest.current) }).catch(() => {})
+      void request(`/edit/${id}`, { method: 'PUT', keepalive: true, headers: { 'X-Requested-With': 'dyt', 'Content-Type': 'application/json' }, body: JSON.stringify(latest.current) }).catch(() => {})
     }
     addEventListener('pagehide', flush)
     return () => {
@@ -166,7 +167,7 @@ function Desk({ id, opened }: { id: string; opened: Opened }) {
   }, [waiting.join(), proxyJob?.status])
   const urls = useMemo(() => {
     const all: Record<string, string> = {}
-    for (const [source, info] of media) if (info.proxy || !broken.has(source)) all[source] = `/api/media/${source}/${info.proxy ? 'proxy' : 'play'}`
+    for (const [source, info] of media) if (info.proxy || !broken.has(source)) all[source] = fileUrl(`/media/${source}/${info.proxy ? 'proxy' : 'play'}`)
     return all
   }, [media, broken])
 
@@ -458,7 +459,7 @@ function Exported({ job, onClose }: { job: Job; onClose: () => void }) {
         {job.warning && <Note tone="warn">{job.warning}</Note>}
       </div>
       {job.file && (
-        <a href={`/api/media/${job.media_id}/file`} download className={buttonClass('primary')}>
+        <a href={fileUrl(`/media/${job.media_id}/file`)} download={job.file.name} className={buttonClass('primary')}>
           <Icon name="download" /> Guardar
         </a>
       )}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { clamp, layout, lengthOf, moveClip, timecode, total, trim, type Media, type Project } from '../../lib/editor'
 import { usePlayback, type Playback } from '../../lib/playback'
+import { fileUrl } from '../../lib/server'
 import { IconButton } from '../ui'
 import { useSize } from './Preview'
 
@@ -43,7 +44,7 @@ class Frames {
         this.pump()
       }
       image.onload = image.onerror = done
-      image.src = `/api/media/${id}/frame?t=${time}`
+      image.src = fileUrl(`/media/${id}/frame?t=${time}`)
     }
   }
 }
@@ -55,7 +56,7 @@ function useWaves(ids: string): Map<string, Uint8Array> {
     for (const id of ids.split(',')) {
       if (asked.current.has(id)) continue
       asked.current.add(id)
-      fetch(`/api/media/${id}/waveform`)
+      fetch(fileUrl(`/media/${id}/waveform`))
         .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response)))
         .then(
           (data) => setWaves((all) => new Map(all).set(id, new Uint8Array(data))),
