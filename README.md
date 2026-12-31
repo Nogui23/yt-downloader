@@ -314,3 +314,7 @@ Crea `frontend/dist-demo`. Sirve cualquier alojamiento de archivos estáticos, s
 La dirección para buscadores y redes es `https://yt-downloader.asiernogues.com`. Para usar otra, define `DEMO_URL` antes de compilar.
 
 La demo está en `frontend/src/demo` y sustituye a `frontend/src/lib/server.ts`, por donde pasa todo lo que se pide al servidor.
+
+## Licencia
+
+[MIT](LICENSE).
